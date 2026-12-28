@@ -1,0 +1,2434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sanity Admin Panel</title>
+    <link rel="icon" type="image/x-icon" href="/favico.ico">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #122a3d;
+            color: #e2e8f0;
+        }
+
+        .admin-container {
+            max-width: 1600px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+
+        .card {
+            background: #1a364d;
+            border-radius: 0.75rem;
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        .btn {
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+            border: none;
+        }
+
+        .btn-sm {
+            padding: 0.25rem 0.75rem;
+            font-size: 0.875rem;
+        }
+
+        .btn-primary {
+            background: #00a3d1;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #0087ad;
+        }
+
+        .btn-danger {
+            background: #dc2626;
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background: #b91c1c;
+        }
+
+        .btn-secondary {
+            background: #224b6d;
+            color: white;
+        }
+
+        .btn-secondary:hover {
+            background: #2a608d;
+        }
+
+        input, select, textarea {
+            background: #122a3d;
+            border: 1px solid #224b6d;
+            color: #e2e8f0;
+            padding: 0.5rem;
+            border-radius: 0.375rem;
+            width: 100%;
+        }
+
+        input:focus, select:focus, textarea:focus {
+            outline: none;
+            border-color: #00a3d1;
+        }
+
+        input[type="checkbox"] {
+            width: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th {
+            background: #0f1f2d;
+            padding: 0.75rem;
+            text-align: left;
+            font-weight: 600;
+            border-bottom: 2px solid #224b6d;
+        }
+
+        td {
+            padding: 0.75rem;
+            border-bottom: 1px solid #224b6d;
+        }
+
+        tr:hover {
+            background: #0f1f2d;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal.show {
+            display: flex;
+        }
+
+        .modal-content {
+            background: #1a364d;
+            padding: 2rem;
+            border-radius: 0.75rem;
+            max-width: 600px;
+            width: 90%;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+
+        .user-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            background: #224b6d;
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+        }
+
+        .user-avatar {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+        }
+
+        .alert {
+            padding: 1rem;
+            border-radius: 0.5rem;
+            margin-bottom: 1rem;
+        }
+
+        .alert-success {
+            background: #065f46;
+            border: 1px solid #059669;
+        }
+
+        .alert-error {
+            background: #7f1d1d;
+            border: 1px solid #dc2626;
+        }
+
+        .pagination-button {
+            padding: 0.5rem 0.75rem;
+            border-radius: 0.375rem;
+            background: #224b6d;
+            color: white;
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .pagination-button:hover:not(:disabled) {
+            background: #2a608d;
+        }
+
+        .pagination-button.active {
+            background: #00a3d1;
+        }
+
+        .pagination-button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .nav-tabs {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .nav-tab {
+            padding: 0.6rem 1.25rem;
+            border-radius: 0.5rem;
+            font-weight: 500;
+            cursor: pointer;
+            border: none;
+            background: transparent;
+            color: #94a3b8;
+            transition: all 0.2s;
+        }
+
+        .nav-tab:hover {
+            background: #224b6d;
+            color: #e2e8f0;
+        }
+
+        .nav-tab.active {
+            background: #00a3d1;
+            color: white;
+        }
+
+        .page-section {
+            display: none;
+        }
+
+        .page-section.active {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <div class="admin-container">
+        <!-- Header -->
+        <div class="card">
+            <div class="flex justify-between items-center">
+                <div>
+                    <h1 class="text-3xl font-bold text-white mb-2">Sanity Admin Panel</h1>
+                    <p class="text-gray-400">Council Management Dashboard</p>
+                </div>
+                <div class="flex items-center gap-4">
+                    <div class="user-badge" id="userBadge">
+                        <img class="user-avatar" id="userAvatar" src="" alt="Avatar">
+                        <span id="userName">Loading...</span>
+                    </div>
+                    <button onclick="logout()" class="btn btn-secondary">Logout</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Navigation -->
+        <div class="card" style="padding: 0.75rem 1.5rem;">
+            <div class="nav-tabs">
+                <button class="nav-tab active" id="navTabDrops" onclick="showPage('drops')">Drop Values</button>
+                <button class="nav-tab" id="navTabBingo" onclick="showPage('bingo')">Bingo Winners</button>
+                <button class="nav-tab" id="navTabRanks" onclick="showPage('ranks')">Ranks</button>
+                <button class="nav-tab" id="navTabDiaryTimes" onclick="showPage('diarytimes')">Diary Times</button>
+                <button class="nav-tab" id="navTabSetupValues" onclick="showPage('setupvalues')">Setup Values</button>
+                <button class="nav-tab" id="navTabChecklists" onclick="showPage('checklists')">Discord Checklists</button>
+                <button class="nav-tab" id="navTabClogAliases" onclick="showPage('clogaliases')">Clog Nicknames</button>
+            </div>
+        </div>
+
+        <!-- Alert Container -->
+        <div id="alertContainer"></div>
+
+        <!-- Drops Management -->
+        <div class="card page-section active" id="page-drops">
+            <!-- Header with stats and filters -->
+            <div class="flex justify-between items-start mb-4">
+                <div>
+                    <h2 class="text-2xl font-bold mb-2">Drop Values Management</h2>
+                    <div id="dropsStats" class="text-sm text-gray-400">
+                        Loading statistics...
+                    </div>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="exportDropsCSV()" class="btn btn-secondary">Export CSV</button>
+                    <button onclick="showBulkEditModal()" class="btn btn-primary">Bulk Edit</button>
+                </div>
+            </div>
+
+            <!-- Filters -->
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-3 mb-4">
+                <input
+                    type="text"
+                    id="dropSearchInput"
+                    placeholder="Search by item name..."
+                    onkeyup="searchDrops()">
+
+                <select id="dropValueFilter" onchange="filterDrops()">
+                    <option value="">All Items</option>
+                    <option value="with_value" selected>Items with Values (Priority)</option>
+                    <option value="without_value">Items without Values</option>
+                </select>
+
+                <select id="dropSortBy" onchange="filterDrops()">
+                    <option value="value">Sort by Value</option>
+                    <option value="name">Sort by Name</option>
+                    <option value="id">Sort by ID</option>
+                </select>
+
+                <select id="dropSortOrder" onchange="filterDrops()">
+                    <option value="asc">Ascending</option>
+                    <option value="desc">Descending</option>
+                </select>
+            </div>
+
+            <!-- Items per page and bulk actions -->
+            <div class="mb-4 flex items-center gap-3 flex-wrap">
+                <label class="text-sm">Items per page:</label>
+                <select id="dropsPerPage" onchange="filterDrops()" style="width: auto;">
+                    <option value="25">25</option>
+                    <option value="50">50</option>
+                    <option value="100" selected>100</option>
+                    <option value="200">200</option>
+                </select>
+
+                <div id="dropsBulkSelectContainer" class="ml-auto flex items-center gap-2" style="display: none;">
+                    <span class="text-sm" id="selectedDropsCount">0 items selected</span>
+                    <button onclick="clearBulkSelection()" class="btn btn-secondary btn-sm">Clear</button>
+                    <button onclick="bulkSetValue()" class="btn btn-primary btn-sm">Set Value</button>
+                </div>
+            </div>
+
+            <!-- Table -->
+            <div class="overflow-x-auto">
+                <table id="dropsTable">
+                    <thead>
+                        <tr>
+                            <th style="width: 50px;">
+                                <input type="checkbox" id="selectAllDrops" onchange="toggleSelectAll()">
+                            </th>
+                            <th style="width: 80px;">ID</th>
+                            <th>Item Name</th>
+                            <th style="width: 150px;">Value</th>
+                            <th style="width: 120px;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="dropsTableBody">
+                        <tr>
+                            <td colspan="5" class="text-center py-8 text-gray-400">Loading...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Pagination -->
+            <div id="dropsPagination" class="mt-4 flex justify-between items-center">
+                <div id="dropsPageInfo" class="text-sm text-gray-400"></div>
+                <div id="dropsPaginationButtons" class="flex gap-2"></div>
+            </div>
+        </div>
+
+        <!-- Bingo Winners Management -->
+        <div class="card page-section" id="page-bingo">
+            <div class="flex justify-between items-start mb-4">
+                <div>
+                    <h2 class="text-2xl font-bold mb-2">Bingo Winners Management</h2>
+                    <div id="bingoStats" class="text-sm text-gray-400">
+                        Loading statistics...
+                    </div>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="showAddBingoModal()" class="btn btn-primary">Add Winner</button>
+                </div>
+            </div>
+
+            <!-- Filters -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
+                <input
+                    type="text"
+                    id="bingoSearchInput"
+                    placeholder="Search by bingo, team, or participant..."
+                    onkeyup="searchBingoWinners()">
+
+                <select id="bingoSortBy" onchange="filterBingoWinners()">
+                    <option value="bingoId">Sort by ID</option>
+                    <option value="bingoName">Sort by Bingo Name</option>
+                    <option value="teamName">Sort by Team Name</option>
+                </select>
+
+                <select id="bingoSortOrder" onchange="filterBingoWinners()">
+                    <option value="desc" selected>Descending</option>
+                    <option value="asc">Ascending</option>
+                </select>
+            </div>
+
+            <div class="mb-4 flex items-center gap-3 flex-wrap">
+                <label class="text-sm">Items per page:</label>
+                <select id="bingoPerPage" onchange="filterBingoWinners()" style="width: auto;">
+                    <option value="25" selected>25</option>
+                    <option value="50">50</option>
+                    <option value="100">100</option>
+                    <option value="200">200</option>
+                </select>
+            </div>
+
+            <!-- Table -->
+            <div class="overflow-x-auto">
+                <table id="bingoTable">
+                    <thead>
+                        <tr>
+                            <th style="width: 80px;">ID</th>
+                            <th>Bingo Name</th>
+                            <th>Team Name</th>
+                            <th>Participants</th>
+                            <th style="width: 160px;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="bingoTableBody">
+                        <tr>
+                            <td colspan="5" class="text-center py-8 text-gray-400">Loading...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Pagination -->
+            <div id="bingoPagination" class="mt-4 flex justify-between items-center">
+                <div id="bingoPageInfo" class="text-sm text-gray-400"></div>
+                <div id="bingoPaginationButtons" class="flex gap-2"></div>
+            </div>
+        </div>
+
+        <!-- Ranks Management -->
+        <div class="card page-section" id="page-ranks">
+            <div class="flex justify-between items-start mb-4">
+                <div>
+                    <h2 class="text-2xl font-bold mb-2">Ranks Management</h2>
+                    <div id="ranksStats" class="text-sm text-gray-400">
+                        Loading ranks...
+                    </div>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="showAddRankModal()" class="btn btn-primary">Add Rank</button>
+                </div>
+            </div>
+
+            <!-- Table -->
+            <div class="overflow-x-auto">
+                <table id="ranksTable">
+                    <thead>
+                        <tr>
+                            <th style="width: 70px;">ID</th>
+                            <th>Name</th>
+                            <th>Point Req.</th>
+                            <th>Diary Point Req.</th>
+                            <th>Master Diary Req.</th>
+                            <th>Maintenance Pts</th>
+                            <th>Discord Role ID</th>
+                            <th style="width: 160px;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ranksTableBody">
+                        <tr>
+                            <td colspan="8" class="text-center py-8 text-gray-400">Loading...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Diary Times Management -->
+        <div class="card page-section" id="page-diarytimes">
+            <div class="flex justify-between items-start mb-4">
+                <div>
+                    <h2 class="text-2xl font-bold mb-2">Diary Times Management</h2>
+                    <div id="diaryTimesStats" class="text-sm text-gray-400">
+                        Loading diary times...
+                    </div>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="showAddDiaryTimeModal()" class="btn btn-primary">Add Diary Time</button>
+                </div>
+            </div>
+
+            <!-- Filters -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
+                <input
+                    type="text"
+                    id="diaryTimeSearchInput"
+                    placeholder="Search by diary ID, boss ID, or boss name..."
+                    onkeyup="filterDiaryTimes()">
+            </div>
+
+            <!-- Table -->
+            <div class="overflow-x-auto">
+                <table id="diaryTimesTable">
+                    <thead>
+                        <tr>
+                            <th style="width: 80px;">Diary ID</th>
+                            <th style="width: 80px;">Boss ID</th>
+                            <th>Boss Name</th>
+                            <th style="width: 80px;">Scale</th>
+                            <th style="width: 110px;">Max Difficulty</th>
+                            <th>Easy</th>
+                            <th>Medium</th>
+                            <th>Hard</th>
+                            <th>Elite</th>
+                            <th>Master</th>
+                            <th style="width: 160px;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="diaryTimesTableBody">
+                        <tr>
+                            <td colspan="11" class="text-center py-8 text-gray-400">Loading...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Setup Values Management -->
+        <div class="card page-section" id="page-setupvalues">
+            <div class="flex justify-between items-start mb-4">
+                <div>
+                    <h2 class="text-2xl font-bold mb-2">Setup Values Management</h2>
+                    <div id="setupValuesStats" class="text-sm text-gray-400">
+                        Loading setup values...
+                    </div>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="showAddSetupValueModal()" class="btn btn-primary">Add Setup Value</button>
+                </div>
+            </div>
+
+            <!-- Filters -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
+                <input
+                    type="text"
+                    id="setupValueSearchInput"
+                    placeholder="Search by name..."
+                    onkeyup="filterSetupValues()">
+            </div>
+
+            <!-- Table -->
+            <div class="overflow-x-auto">
+                <table id="setupValuesTable">
+                    <thead>
+                        <tr>
+                            <th style="width: 80px;">ID</th>
+                            <th>Name</th>
+                            <th style="width: 140px;">Value</th>
+                            <th style="width: 160px;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="setupValuesTableBody">
+                        <tr>
+                            <td colspan="4" class="text-center py-8 text-gray-400">Loading...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Collection Log Nicknames -->
+        <div class="card page-section" id="page-clogaliases">
+            <div class="flex justify-between items-start mb-4">
+                <div>
+                    <h2 class="text-2xl font-bold mb-2">Collection Log Nicknames</h2>
+                    <div id="clogAliasesStats" class="text-sm text-gray-400">
+                        Loading nicknames...
+                    </div>
+                </div>
+            </div>
+
+            <p class="text-sm text-gray-400 mb-4">
+                Drop notes are matched against the item name and these nicknames (case, apostrophes and punctuation are ignored).
+                Example: "Avernic" &rarr; Avernic defender hilt. The longest match wins, so "sang dust" still counts as Sanguine dust even though "sang" is a nickname for the staff.
+                Use "Ignore this phrase" for look-alikes that are not raid items, e.g. "avernic treads" so it is not counted via "avernic".
+            </p>
+
+            <!-- Add nickname -->
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-3 mb-4">
+                <select id="clogAliasItemSelect"></select>
+                <input type="text" id="clogAliasInput" placeholder="Nickname, e.g. avernic" maxlength="120"
+                       onkeydown="if (event.key === 'Enter') addClogAlias()">
+                <button onclick="addClogAlias()" class="btn btn-primary">Add Nickname</button>
+                <input type="text" id="clogAliasSearchInput" placeholder="Search item or nickname..." onkeyup="renderClogAliasesTable()">
+            </div>
+
+            <div class="overflow-x-auto">
+                <table id="clogAliasesTable">
+                    <thead>
+                        <tr>
+                            <th style="width: 180px;">Raid</th>
+                            <th>Item</th>
+                            <th>Nicknames</th>
+                        </tr>
+                    </thead>
+                    <tbody id="clogAliasesTableBody">
+                        <tr>
+                            <td colspan="3" class="text-center py-8 text-gray-400">Loading...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Discord Checklists Management -->
+        <div class="card page-section" id="page-checklists">
+            <div class="flex justify-between items-start mb-4">
+                <div>
+                    <h2 class="text-2xl font-bold mb-2">Discord Checklists Management</h2>
+                    <div id="checklistsStats" class="text-sm text-gray-400">
+                        Loading checklists...
+                    </div>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="showAddChecklist()" class="btn btn-primary">Add Checklist</button>
+                </div>
+            </div>
+
+            <!-- Table -->
+            <div class="overflow-x-auto mb-6">
+                <table id="checklistsTable">
+                    <thead>
+                        <tr>
+                            <th style="width: 80px;">ID</th>
+                            <th>Name</th>
+                            <th style="width: 160px;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="checklistsTableBody">
+                        <tr>
+                            <td colspan="3" class="text-center py-8 text-gray-400">Loading...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Editor -->
+            <div id="checklistEditor" style="display: none;">
+                <h3 class="text-xl font-bold mb-4" id="checklistEditorTitle">Edit Checklist</h3>
+
+                <div class="mb-4">
+                    <label class="block mb-2 font-medium">Checklist Name</label>
+                    <input type="text" id="checklistNameInput" placeholder="e.g. Theatre of Blood Trial"
+                           oninput="checklistEditorState.name = this.value">
+                </div>
+
+                <div id="checklistEditorBosses" class="space-y-4 mb-4"></div>
+
+                <div class="flex gap-2 mb-4">
+                    <button onclick="addChecklistBoss()" class="btn btn-secondary">Add Boss</button>
+                </div>
+
+                <div class="flex gap-2 justify-end">
+                    <button onclick="cancelChecklistEditor()" class="btn btn-secondary">Cancel</button>
+                    <button onclick="saveChecklist()" class="btn btn-primary">Save Checklist</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add/Edit Setup Value Modal -->
+    <div id="setupValueModal" class="modal">
+        <div class="modal-content">
+            <h2 class="text-2xl font-bold mb-4" id="setupValueModalTitle">Add Setup Value</h2>
+            <form id="setupValueForm" onsubmit="saveSetupValue(event)">
+                <input type="hidden" id="setupValueId">
+
+                <div class="mb-4">
+                    <label class="block mb-2 font-medium">Name</label>
+                    <input type="text" id="setupValueName" placeholder="e.g. point cap" required>
+                </div>
+
+                <div class="mb-4">
+                    <label class="block mb-2 font-medium">Value</label>
+                    <input type="number" id="setupValueValue" placeholder="e.g. 250">
+                </div>
+
+                <div class="flex gap-2 justify-end">
+                    <button type="button" onclick="closeSetupValueModal()" class="btn btn-secondary">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Add/Edit Diary Time Modal -->
+    <div id="diaryTimeModal" class="modal">
+        <div class="modal-content">
+            <h2 class="text-2xl font-bold mb-4" id="diaryTimeModalTitle">Add Diary Time</h2>
+            <form id="diaryTimeForm" onsubmit="saveDiaryTime(event)">
+                <div class="mb-4">
+                    <label class="block mb-2 font-medium">Diary ID</label>
+                    <input type="number" id="diaryTimeDiaryId" placeholder="e.g. 105" required>
+                    <p class="text-sm text-gray-400 mt-1">Cannot be changed after creation</p>
+                </div>
+
+                <div class="mb-4">
+                    <label class="block mb-2 font-medium">Boss ID</label>
+                    <input type="number" id="diaryTimeBossId" placeholder="e.g. 2" oninput="updateDiaryTimeBossNameHint()" required>
+                    <p class="text-sm text-gray-400 mt-1" id="diaryTimeBossNameHint">&nbsp;</p>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 mb-4">
+                    <div>
+                        <label class="block mb-2 font-medium">Scale</label>
+                        <input type="number" id="diaryTimeScale" placeholder="e.g. 1">
+                    </div>
+                    <div>
+                        <label class="block mb-2 font-medium">Max Difficulty</label>
+                        <input type="number" id="diaryTimeMaxDifficulty" placeholder="e.g. 5">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
+                    <div>
+                        <label class="block mb-2 font-medium">Easy Time</label>
+                        <input type="text" id="diaryTimeEasy" placeholder="mm:ss e.g. 30:00" value="0">
+                    </div>
+                    <div>
+                        <label class="block mb-2 font-medium">Medium Time</label>
+                        <input type="text" id="diaryTimeMedium" placeholder="mm:ss e.g. 28:30" value="0">
+                    </div>
+                    <div>
+                        <label class="block mb-2 font-medium">Hard Time</label>
+                        <input type="text" id="diaryTimeHard" placeholder="mm:ss e.g. 27:00" value="0">
+                    </div>
+                    <div>
+                        <label class="block mb-2 font-medium">Elite Time</label>
+                        <input type="text" id="diaryTimeElite" placeholder="mm:ss e.g. 26:00" value="0">
+                    </div>
+                    <div>
+                        <label class="block mb-2 font-medium">Master Time</label>
+                        <input type="text" id="diaryTimeMaster" placeholder="mm:ss e.g. 24:30" value="0">
+                    </div>
+                </div>
+
+                <div class="flex gap-2 justify-end">
+                    <button type="button" onclick="closeDiaryTimeModal()" class="btn btn-secondary">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Add/Edit Rank Modal -->
+    <div id="rankModal" class="modal">
+        <div class="modal-content">
+            <h2 class="text-2xl font-bold mb-4" id="rankModalTitle">Add Rank</h2>
+            <form id="rankForm" onsubmit="saveRank(event)">
+                <div class="mb-4">
+                    <label class="block mb-2 font-medium">ID</label>
+                    <input type="number" id="rankId" placeholder="e.g. 14 (can be negative, e.g. -1 for QUIT)">
+                    <p class="text-sm text-gray-400 mt-1">Cannot be changed after creation</p>
+                </div>
+
+                <div class="mb-4">
+                    <label class="block mb-2 font-medium">Name</label>
+                    <input type="text" id="rankName" placeholder="e.g. VETERAN" required>
+                </div>
+
+                <div class="mb-4">
+                    <label class="block mb-2 font-medium">Point Requirement</label>
+                    <input type="number" id="rankPointRequirement" placeholder="e.g. 16000">
+                </div>
+
+                <div class="mb-4">
+                    <label class="block mb-2 font-medium">Diary Point Requirement</label>
+                    <input type="number" id="rankDiaryPointRequirement" placeholder="0" value="0">
+                </div>
+
+                <div class="mb-4">
+                    <label class="block mb-2 font-medium">Master Diary Requirement</label>
+                    <input type="number" id="rankMasterDiaryRequirement" placeholder="0" value="0">
+                </div>
+
+                <div class="mb-4">
+                    <label class="block mb-2 font-medium">Maintenance Points</label>
+                    <input type="number" id="rankMaintenancePoints" placeholder="0" value="0">
+                </div>
+
+                <div class="mb-4">
+                    <label class="block mb-2 font-medium">Discord Role ID</label>
+                    <input type="text" id="rankDiscordRoleId" placeholder="e.g. 316206409660235786">
+                </div>
+
+                <div class="flex gap-2 justify-end">
+                    <button type="button" onclick="closeRankModal()" class="btn btn-secondary">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Add/Edit Bingo Winner Modal -->
+    <div id="bingoWinnerModal" class="modal">
+        <div class="modal-content">
+            <h2 class="text-2xl font-bold mb-4" id="bingoWinnerModalTitle">Add Bingo Winner</h2>
+            <form id="bingoWinnerForm" onsubmit="saveBingoWinner(event)">
+                <input type="hidden" id="bingoWinnerId">
+
+                <div class="mb-4">
+                    <label class="block mb-2 font-medium">Bingo Name</label>
+                    <input type="text" id="bingoWinnerBingoName" placeholder="e.g. 5 Man Bingo - June 2020" required>
+                </div>
+
+                <div class="mb-4">
+                    <label class="block mb-2 font-medium">Team Name</label>
+                    <input type="text" id="bingoWinnerTeamName" placeholder="e.g. Gnomies" required>
+                </div>
+
+                <div class="mb-4">
+                    <label class="block mb-2 font-medium">Participants</label>
+                    <textarea id="bingoWinnerParticipants" rows="4" placeholder="Comma-separated list, e.g. Guzzle Me, Biggreenbush, Dinkleberg"></textarea>
+                    <p class="text-sm text-gray-400 mt-1">Separate participant names with commas</p>
+                </div>
+
+                <div class="flex gap-2 justify-end">
+                    <button type="button" onclick="closeBingoWinnerModal()" class="btn btn-secondary">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Edit Drop Modal -->
+    <div id="editDropModal" class="modal">
+        <div class="modal-content">
+            <h2 class="text-2xl font-bold mb-4">Edit Drop Value</h2>
+            <form id="editDropForm" onsubmit="saveDrop(event)">
+                <input type="hidden" id="editDropId">
+
+                <div class="mb-4">
+                    <label class="block mb-2 font-medium">Item Name</label>
+                    <input type="text" id="editDropName" disabled style="background: #0f1f2d;">
+                </div>
+
+                <div class="mb-4">
+                    <label class="block mb-2 font-medium">Value (Points)</label>
+                    <input type="number" id="editDropValue" placeholder="Enter value or leave empty for NULL">
+                    <p class="text-sm text-gray-400 mt-1">Leave empty to set as NULL (no value)</p>
+                </div>
+
+                <div class="flex gap-2 justify-end">
+                    <button type="button" onclick="closeEditDropModal()" class="btn btn-secondary">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Bulk Edit Modal -->
+    <div id="bulkEditModal" class="modal">
+        <div class="modal-content">
+            <h2 class="text-2xl font-bold mb-4">Bulk Edit Drops</h2>
+            <p class="text-gray-400 mb-4">Paste item names and values (one per line)</p>
+            <p class="text-sm text-gray-400 mb-2">Format: ItemName = Value</p>
+            <p class="text-sm text-gray-400 mb-4">Example: "Twisted bow = 500"</p>
+
+            <form id="bulkEditForm" onsubmit="saveBulkEdit(event)">
+                <div class="mb-4">
+                    <textarea
+                        id="bulkEditText"
+                        rows="15"
+                        placeholder="Twisted bow = 500
+Scythe of vitur = 450
+Dragon warhammer = 200"
+                        style="font-family: monospace; font-size: 0.875rem;"></textarea>
+                </div>
+
+                <div class="flex gap-2 justify-end">
+                    <button type="button" onclick="closeBulkEditModal()" class="btn btn-secondary">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Apply Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // Global variables
+        let currentDropsPage = 1;
+        let allDropsData = [];
+        let selectedDropIds = new Set();
+
+        // Bingo winners state
+        let currentBingoPage = 1;
+        let allBingoData = [];
+        let bingoLoadedOnce = false;
+
+        // Ranks state
+        let allRanksData = [];
+        let ranksLoadedOnce = false;
+
+        // Diary times state
+        let allDiaryTimesData = [];
+        let diaryTimesLoadedOnce = false;
+        let bossesById = {};
+        let bossesLoadedOnce = false;
+
+        // Setup values state
+        let allSetupValuesData = [];
+        let setupValuesLoadedOnce = false;
+
+        // --- Page navigation ---
+        function showPage(page) {
+            document.querySelectorAll('.page-section').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.nav-tab').forEach(el => el.classList.remove('active'));
+
+            if (page === 'drops') {
+                document.getElementById('page-drops').classList.add('active');
+                document.getElementById('navTabDrops').classList.add('active');
+            } else if (page === 'bingo') {
+                document.getElementById('page-bingo').classList.add('active');
+                document.getElementById('navTabBingo').classList.add('active');
+                if (!bingoLoadedOnce) {
+                    bingoLoadedOnce = true;
+                    loadBingoWinners();
+                }
+            } else if (page === 'ranks') {
+                document.getElementById('page-ranks').classList.add('active');
+                document.getElementById('navTabRanks').classList.add('active');
+                if (!ranksLoadedOnce) {
+                    ranksLoadedOnce = true;
+                    loadRanks();
+                }
+            } else if (page === 'diarytimes') {
+                document.getElementById('page-diarytimes').classList.add('active');
+                document.getElementById('navTabDiaryTimes').classList.add('active');
+                if (!diaryTimesLoadedOnce) {
+                    diaryTimesLoadedOnce = true;
+                    loadBosses();
+                    loadDiaryTimes();
+                }
+            } else if (page === 'setupvalues') {
+                document.getElementById('page-setupvalues').classList.add('active');
+                document.getElementById('navTabSetupValues').classList.add('active');
+                if (!setupValuesLoadedOnce) {
+                    setupValuesLoadedOnce = true;
+                    loadSetupValues();
+                }
+            } else if (page === 'checklists') {
+                document.getElementById('page-checklists').classList.add('active');
+                document.getElementById('navTabChecklists').classList.add('active');
+                if (!checklistsLoadedOnce) {
+                    checklistsLoadedOnce = true;
+                    loadChecklists();
+                }
+            } else if (page === 'clogaliases') {
+                document.getElementById('page-clogaliases').classList.add('active');
+                document.getElementById('navTabClogAliases').classList.add('active');
+                if (!clogAliasesLoadedOnce) {
+                    clogAliasesLoadedOnce = true;
+                    loadClogAliases();
+                }
+            }
+        }
+
+        // Check authentication on page load
+        async function checkAuth() {
+            try {
+                const response = await fetch('/auth/status');
+                const data = await response.json();
+
+                if (!data.authenticated || !data.is_council) {
+                    window.location.href = '/auth/login';
+                    return;
+                }
+
+                // Update user badge
+                const user = data.user;
+                document.getElementById('userName').textContent = user.global_name || user.username;
+
+                if (user.avatar) {
+                    document.getElementById('userAvatar').src =
+                        `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png`;
+                } else {
+                    document.getElementById('userAvatar').src = '/static/default-avatar.png';
+                }
+
+                // Load drops data
+                loadDrops();
+                loadDropsStats();
+            } catch (error) {
+                console.error('Auth check failed:', error);
+                window.location.href = '/auth/login';
+            }
+        }
+
+        // Alert functions
+        function showAlert(message, type = 'success') {
+            const alertDiv = document.createElement('div');
+            alertDiv.className = `alert alert-${type}`;
+            alertDiv.textContent = message;
+
+            const container = document.getElementById('alertContainer');
+            container.appendChild(alertDiv);
+
+            setTimeout(() => {
+                alertDiv.remove();
+            }, 5000);
+        }
+
+        // Load drops with filters and pagination
+        async function loadDrops(page = 1) {
+            currentDropsPage = page;
+
+            const search = document.getElementById('dropSearchInput').value;
+            const valueFilter = document.getElementById('dropValueFilter').value;
+            const sortBy = document.getElementById('dropSortBy').value;
+            const sortOrder = document.getElementById('dropSortOrder').value;
+            const perPage = document.getElementById('dropsPerPage').value;
+
+            const params = new URLSearchParams({
+                page: page,
+                per_page: perPage,
+                sort: sortBy,
+                order: sortOrder
+            });
+
+            if (search) params.append('search', search);
+
+            if (valueFilter === 'with_value') {
+                params.append('has_value', 'true');
+            } else if (valueFilter === 'without_value') {
+                params.append('has_value', 'false');
+            }
+
+            try {
+                const response = await fetch(`/api/admin/drops?${params}`);
+                const data = await response.json();
+
+                allDropsData = data.data;
+                renderDropsTable(data.data);
+                renderDropsPagination(data.pagination);
+
+            } catch (error) {
+                console.error('Error loading drops:', error);
+                showAlert('Failed to load drops', 'error');
+            }
+        }
+
+        // Render drops table
+        function renderDropsTable(drops) {
+            const tbody = document.getElementById('dropsTableBody');
+
+            if (drops.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center py-8 text-gray-400">No drops found</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = drops.map(drop => {
+                const isSelected = selectedDropIds.has(drop.id);
+                const valueDisplay = drop.value !== null ? drop.value : '<span style="color: #9ca3af;">NULL</span>';
+                const rowStyle = (drop.value === null || drop.value === 0) ? 'background-color: rgba(217, 119, 6, 0.1);' : '';
+
+                return `
+                    <tr style="${rowStyle}">
+                        <td><input type="checkbox" class="drop-checkbox" data-id="${drop.id}" ${isSelected ? 'checked' : ''} onchange="toggleDropSelection(${drop.id})"></td>
+                        <td>${drop.id}</td>
+                        <td style="font-weight: 500;">${drop.name}</td>
+                        <td>${valueDisplay}</td>
+                        <td>
+                            <button onclick="editDrop(${drop.id})" class="btn btn-secondary btn-sm">Edit</button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            updateBulkSelectUI();
+        }
+
+        // Render pagination
+        function renderDropsPagination(pagination) {
+            const { page, per_page, total, total_pages } = pagination;
+
+            const start = (page - 1) * per_page + 1;
+            const end = Math.min(page * per_page, total);
+            document.getElementById('dropsPageInfo').textContent =
+                `Showing ${start}-${end} of ${total} items`;
+
+            const buttons = [];
+
+            buttons.push(`
+                <button
+                    class="pagination-button"
+                    ${page === 1 ? 'disabled' : ''}
+                    onclick="loadDrops(${page - 1})">
+                    Previous
+                </button>
+            `);
+
+            const maxButtons = 5;
+            let startPage = Math.max(1, page - Math.floor(maxButtons / 2));
+            let endPage = Math.min(total_pages, startPage + maxButtons - 1);
+
+            if (endPage - startPage < maxButtons - 1) {
+                startPage = Math.max(1, endPage - maxButtons + 1);
+            }
+
+            if (startPage > 1) {
+                buttons.push(`<button class="pagination-button" onclick="loadDrops(1)">1</button>`);
+                if (startPage > 2) buttons.push(`<span style="padding: 0 0.5rem;">...</span>`);
+            }
+
+            for (let i = startPage; i <= endPage; i++) {
+                buttons.push(`
+                    <button
+                        class="pagination-button ${i === page ? 'active' : ''}"
+                        onclick="loadDrops(${i})">
+                        ${i}
+                    </button>
+                `);
+            }
+
+            if (endPage < total_pages) {
+                if (endPage < total_pages - 1) buttons.push(`<span style="padding: 0 0.5rem;">...</span>`);
+                buttons.push(`<button class="pagination-button" onclick="loadDrops(${total_pages})">${total_pages}</button>`);
+            }
+
+            buttons.push(`
+                <button
+                    class="pagination-button"
+                    ${page === total_pages ? 'disabled' : ''}
+                    onclick="loadDrops(${page + 1})">
+                    Next
+                </button>
+            `);
+
+            document.getElementById('dropsPaginationButtons').innerHTML = buttons.join('');
+        }
+
+        // Search drops (debounced)
+        let searchTimeout;
+        function searchDrops() {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(() => {
+                loadDrops(1);
+            }, 300);
+        }
+
+        // Filter drops
+        function filterDrops() {
+            loadDrops(1);
+        }
+
+        // Edit a drop
+        function editDrop(dropId) {
+            const drop = allDropsData.find(d => d.id === dropId);
+            if (!drop) return;
+
+            document.getElementById('editDropId').value = drop.id;
+            document.getElementById('editDropName').value = drop.name;
+            document.getElementById('editDropValue').value = drop.value !== null ? drop.value : '';
+
+            document.getElementById('editDropModal').classList.add('show');
+        }
+
+        // Close edit modal
+        function closeEditDropModal() {
+            document.getElementById('editDropModal').classList.remove('show');
+            document.getElementById('editDropForm').reset();
+        }
+
+        // Save drop
+        async function saveDrop(event) {
+            event.preventDefault();
+
+            const dropId = document.getElementById('editDropId').value;
+            const valueInput = document.getElementById('editDropValue').value;
+            const value = valueInput === '' ? null : parseInt(valueInput);
+
+            try {
+                const response = await fetch(`/api/admin/drops/${dropId}`, {
+                    method: 'PUT',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ value })
+                });
+
+                if (response.ok) {
+                    const result = await response.json();
+                    showAlert(`Updated ${result.name} successfully`);
+                    closeEditDropModal();
+                    loadDrops(currentDropsPage);
+                    loadDropsStats();
+                } else {
+                    const error = await response.json();
+                    showAlert(error.error || 'Failed to update drop', 'error');
+                }
+            } catch (error) {
+                console.error('Error saving drop:', error);
+                showAlert('Failed to update drop', 'error');
+            }
+        }
+
+        // Load drops statistics
+        async function loadDropsStats() {
+            try {
+                const response = await fetch('/api/admin/drops/stats');
+                const stats = await response.json();
+
+                const avgDisplay = stats.avg_value ? `<span style="margin-right: 1rem;">Avg: ${Math.round(stats.avg_value)}</span>` : '';
+
+                document.getElementById('dropsStats').innerHTML = `
+                    <span style="margin-right: 1rem;">Total: ${stats.total_drops}</span>
+                    <span style="margin-right: 1rem;">With Values: ${stats.drops_with_value}</span>
+                    <span style="margin-right: 1rem; color: #fbbf24;">Without Values: ${stats.drops_with_value}</span>
+                    ${avgDisplay}
+                `;
+            } catch (error) {
+                console.error('Error loading stats:', error);
+            }
+        }
+
+        // Bulk selection functions
+        function toggleDropSelection(dropId) {
+            if (selectedDropIds.has(dropId)) {
+                selectedDropIds.delete(dropId);
+            } else {
+                selectedDropIds.add(dropId);
+            }
+            updateBulkSelectUI();
+        }
+
+        function toggleSelectAll() {
+            const checkbox = document.getElementById('selectAllDrops');
+            const checkboxes = document.querySelectorAll('.drop-checkbox');
+
+            checkboxes.forEach(cb => {
+                const dropId = parseInt(cb.dataset.id);
+                if (checkbox.checked) {
+                    selectedDropIds.add(dropId);
+                    cb.checked = true;
+                } else {
+                    selectedDropIds.delete(dropId);
+                    cb.checked = false;
+                }
+            });
+
+            updateBulkSelectUI();
+        }
+
+        function updateBulkSelectUI() {
+            const container = document.getElementById('dropsBulkSelectContainer');
+            const count = document.getElementById('selectedDropsCount');
+
+            if (selectedDropIds.size > 0) {
+                container.style.display = 'flex';
+                count.textContent = `${selectedDropIds.size} items selected`;
+            } else {
+                container.style.display = 'none';
+            }
+        }
+
+        function clearBulkSelection() {
+            selectedDropIds.clear();
+            document.querySelectorAll('.drop-checkbox').forEach(cb => cb.checked = false);
+            document.getElementById('selectAllDrops').checked = false;
+            updateBulkSelectUI();
+        }
+
+        function bulkSetValue() {
+            const value = prompt('Enter value for all selected items (or leave empty for NULL):');
+            if (value === null) return;
+
+            const numValue = value === '' ? null : parseInt(value);
+            if (value !== '' && isNaN(numValue)) {
+                showAlert('Invalid value', 'error');
+                return;
+            }
+
+            bulkUpdateSelectedDrops(numValue);
+        }
+
+        async function bulkUpdateSelectedDrops(value) {
+            const updates = Array.from(selectedDropIds).map(id => ({ id, value }));
+
+            try {
+                const response = await fetch('/api/admin/drops/bulk-update', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ updates })
+                });
+
+                if (response.ok) {
+                    const result = await response.json();
+                    showAlert(result.message);
+                    clearBulkSelection();
+                    loadDrops(currentDropsPage);
+                    loadDropsStats();
+                } else {
+                    const error = await response.json();
+                    showAlert(error.error || 'Failed to bulk update', 'error');
+                }
+            } catch (error) {
+                console.error('Error bulk updating:', error);
+                showAlert('Failed to bulk update drops', 'error');
+            }
+        }
+
+        // Bulk edit modal
+        function showBulkEditModal() {
+            document.getElementById('bulkEditModal').classList.add('show');
+        }
+
+        function closeBulkEditModal() {
+            document.getElementById('bulkEditModal').classList.remove('show');
+            document.getElementById('bulkEditForm').reset();
+        }
+
+        async function saveBulkEdit(event) {
+            event.preventDefault();
+
+            const text = document.getElementById('bulkEditText').value;
+            const lines = text.split('\n').filter(line => line.trim());
+
+            const updates = [];
+            const notFound = [];
+
+            showAlert('Processing bulk edit...', 'success');
+
+            for (const line of lines) {
+                const match = line.match(/^(.+?)\s*=\s*(\d+|null|NULL)?$/i);
+                if (!match) continue;
+
+                const itemName = match[1].trim();
+                const value = match[2] && !match[2].match(/null/i) ? parseInt(match[2]) : null;
+
+                try {
+                    const response = await fetch(`/api/admin/drops?search=${encodeURIComponent(itemName)}&per_page=1`);
+                    const data = await response.json();
+
+                    if (data.data.length > 0 && data.data[0].name.toLowerCase() === itemName.toLowerCase()) {
+                        updates.push({ id: data.data[0].id, value });
+                    } else {
+                        notFound.push(itemName);
+                    }
+                } catch (error) {
+                    console.error('Error searching for item:', itemName, error);
+                }
+            }
+
+            if (updates.length === 0) {
+                showAlert('No valid items found', 'error');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/admin/drops/bulk-update', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ updates })
+                });
+
+                if (response.ok) {
+                    const result = await response.json();
+                    let message = result.message;
+                    if (notFound.length > 0) {
+                        message += ` (${notFound.length} items not found: ${notFound.slice(0, 3).join(', ')}${notFound.length > 3 ? '...' : ''})`;
+                    }
+                    showAlert(message);
+                    closeBulkEditModal();
+                    loadDrops(currentDropsPage);
+                    loadDropsStats();
+                } else {
+                    showAlert('Failed to bulk update', 'error');
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                showAlert('Failed to bulk update', 'error');
+            }
+        }
+
+        // Export to CSV
+        function exportDropsCSV() {
+            const csv = ['ID,Name,Value'];
+            allDropsData.forEach(drop => {
+                csv.push(`${drop.id},"${drop.name}",${drop.value !== null ? drop.value : ''}`);
+            });
+
+            const blob = new Blob([csv.join('\n')], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `drops_${new Date().toISOString().split('T')[0]}.csv`;
+            a.click();
+        }
+
+        // Logout function
+        function logout() {
+            window.location.href = '/auth/logout';
+        }
+
+        // ============================================
+        // Bingo Winners Management
+        // ============================================
+
+        // Load bingo winners with filters and pagination
+        async function loadBingoWinners(page = 1) {
+            currentBingoPage = page;
+
+            const search = document.getElementById('bingoSearchInput').value;
+            const sortBy = document.getElementById('bingoSortBy').value;
+            const sortOrder = document.getElementById('bingoSortOrder').value;
+            const perPage = document.getElementById('bingoPerPage').value;
+
+            const params = new URLSearchParams({
+                page: page,
+                per_page: perPage,
+                sort: sortBy,
+                order: sortOrder
+            });
+
+            if (search) params.append('search', search);
+
+            try {
+                const response = await fetch(`/api/admin/bingowinners?${params}`);
+                const data = await response.json();
+
+                allBingoData = data.data;
+                renderBingoTable(data.data);
+                renderBingoPagination(data.pagination);
+                updateBingoStats(data.pagination);
+
+            } catch (error) {
+                console.error('Error loading bingo winners:', error);
+                showAlert('Failed to load bingo winners', 'error');
+            }
+        }
+
+        function updateBingoStats(pagination) {
+            document.getElementById('bingoStats').innerHTML =
+                `<span>Total winners: ${pagination.total}</span>`;
+        }
+
+        // Render bingo winners table
+        function renderBingoTable(winners) {
+            const tbody = document.getElementById('bingoTableBody');
+
+            if (winners.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center py-8 text-gray-400">No bingo winners found</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = winners.map(winner => `
+                <tr>
+                    <td>${winner.bingoId}</td>
+                    <td style="font-weight: 500;">${escapeHtml(winner.bingoName)}</td>
+                    <td>${escapeHtml(winner.teamName)}</td>
+                    <td>${escapeHtml(winner.participants || '')}</td>
+                    <td>
+                        <div class="flex gap-2">
+                            <button onclick="editBingoWinner(${winner.bingoId})" class="btn btn-secondary btn-sm">Edit</button>
+                            <button onclick="deleteBingoWinner(${winner.bingoId})" class="btn btn-danger btn-sm">Delete</button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        // Render bingo pagination
+        function renderBingoPagination(pagination) {
+            const { page, per_page, total, total_pages } = pagination;
+
+            const start = total === 0 ? 0 : (page - 1) * per_page + 1;
+            const end = Math.min(page * per_page, total);
+            document.getElementById('bingoPageInfo').textContent =
+                `Showing ${start}-${end} of ${total} items`;
+
+            const buttons = [];
+
+            buttons.push(`
+                <button
+                    class="pagination-button"
+                    ${page === 1 ? 'disabled' : ''}
+                    onclick="loadBingoWinners(${page - 1})">
+                    Previous
+                </button>
+            `);
+
+            const maxButtons = 5;
+            let startPage = Math.max(1, page - Math.floor(maxButtons / 2));
+            let endPage = Math.min(total_pages, startPage + maxButtons - 1);
+
+            if (endPage - startPage < maxButtons - 1) {
+                startPage = Math.max(1, endPage - maxButtons + 1);
+            }
+
+            if (startPage > 1) {
+                buttons.push(`<button class="pagination-button" onclick="loadBingoWinners(1)">1</button>`);
+                if (startPage > 2) buttons.push(`<span style="padding: 0 0.5rem;">...</span>`);
+            }
+
+            for (let i = startPage; i <= endPage; i++) {
+                buttons.push(`
+                    <button
+                        class="pagination-button ${i === page ? 'active' : ''}"
+                        onclick="loadBingoWinners(${i})">
+                        ${i}
+                    </button>
+                `);
+            }
+
+            if (endPage < total_pages) {
+                if (endPage < total_pages - 1) buttons.push(`<span style="padding: 0 0.5rem;">...</span>`);
+                buttons.push(`<button class="pagination-button" onclick="loadBingoWinners(${total_pages})">${total_pages}</button>`);
+            }
+
+            buttons.push(`
+                <button
+                    class="pagination-button"
+                    ${page === total_pages ? 'disabled' : ''}
+                    onclick="loadBingoWinners(${page + 1})">
+                    Next
+                </button>
+            `);
+
+            document.getElementById('bingoPaginationButtons').innerHTML = buttons.join('');
+        }
+
+        // Search bingo winners (debounced)
+        let bingoSearchTimeout;
+        function searchBingoWinners() {
+            clearTimeout(bingoSearchTimeout);
+            bingoSearchTimeout = setTimeout(() => {
+                loadBingoWinners(1);
+            }, 300);
+        }
+
+        function filterBingoWinners() {
+            loadBingoWinners(1);
+        }
+
+        // Show modal to add a new winner
+        function showAddBingoModal() {
+            document.getElementById('bingoWinnerModalTitle').textContent = 'Add Bingo Winner';
+            document.getElementById('bingoWinnerId').value = '';
+            document.getElementById('bingoWinnerBingoName').value = '';
+            document.getElementById('bingoWinnerTeamName').value = '';
+            document.getElementById('bingoWinnerParticipants').value = '';
+            document.getElementById('bingoWinnerModal').classList.add('show');
+        }
+
+        // Show modal to edit an existing winner
+        function editBingoWinner(bingoId) {
+            const winner = allBingoData.find(w => w.bingoId === bingoId);
+            if (!winner) return;
+
+            document.getElementById('bingoWinnerModalTitle').textContent = 'Edit Bingo Winner';
+            document.getElementById('bingoWinnerId').value = winner.bingoId;
+            document.getElementById('bingoWinnerBingoName').value = winner.bingoName || '';
+            document.getElementById('bingoWinnerTeamName').value = winner.teamName || '';
+            document.getElementById('bingoWinnerParticipants').value = winner.participants || '';
+
+            document.getElementById('bingoWinnerModal').classList.add('show');
+        }
+
+        function closeBingoWinnerModal() {
+            document.getElementById('bingoWinnerModal').classList.remove('show');
+            document.getElementById('bingoWinnerForm').reset();
+        }
+
+        // Save (create or update) a bingo winner
+        async function saveBingoWinner(event) {
+            event.preventDefault();
+
+            const bingoId = document.getElementById('bingoWinnerId').value;
+            const payload = {
+                bingoName: document.getElementById('bingoWinnerBingoName').value.trim(),
+                teamName: document.getElementById('bingoWinnerTeamName').value.trim(),
+                participants: document.getElementById('bingoWinnerParticipants').value.trim()
+            };
+
+            const isEdit = !!bingoId;
+            const url = isEdit ? `/api/admin/bingowinners/${bingoId}` : '/api/admin/bingowinners';
+            const method = isEdit ? 'PUT' : 'POST';
+
+            try {
+                const response = await fetch(url, {
+                    method,
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(payload)
+                });
+
+                if (response.ok) {
+                    showAlert(isEdit ? 'Bingo winner updated successfully' : 'Bingo winner added successfully');
+                    closeBingoWinnerModal();
+                    loadBingoWinners(currentBingoPage);
+                } else {
+                    const error = await response.json();
+                    showAlert(error.error || 'Failed to save bingo winner', 'error');
+                }
+            } catch (error) {
+                console.error('Error saving bingo winner:', error);
+                showAlert('Failed to save bingo winner', 'error');
+            }
+        }
+
+        // Delete a bingo winner
+        async function deleteBingoWinner(bingoId) {
+            if (!confirm('Are you sure you want to delete this bingo winner entry?')) return;
+
+            try {
+                const response = await fetch(`/api/admin/bingowinners/${bingoId}`, {
+                    method: 'DELETE'
+                });
+
+                if (response.ok) {
+                    showAlert('Bingo winner deleted successfully');
+                    loadBingoWinners(currentBingoPage);
+                } else {
+                    const error = await response.json();
+                    showAlert(error.error || 'Failed to delete bingo winner', 'error');
+                }
+            } catch (error) {
+                console.error('Error deleting bingo winner:', error);
+                showAlert('Failed to delete bingo winner', 'error');
+            }
+        }
+
+        // ============================================
+        // Ranks Management
+        // ============================================
+
+        async function loadRanks() {
+            try {
+                const response = await fetch('/api/admin/ranks');
+                const data = await response.json();
+
+                allRanksData = data.data;
+                renderRanksTable(data.data);
+                document.getElementById('ranksStats').innerHTML = `<span>Total ranks: ${data.data.length}</span>`;
+
+            } catch (error) {
+                console.error('Error loading ranks:', error);
+                showAlert('Failed to load ranks', 'error');
+            }
+        }
+
+        function renderRanksTable(ranks) {
+            const tbody = document.getElementById('ranksTableBody');
+
+            if (ranks.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" class="text-center py-8 text-gray-400">No ranks found</td></tr>';
+                return;
+            }
+
+            // Sort by id ascending for display (server already does this, but keep it stable client-side too)
+            const sorted = [...ranks].sort((a, b) => a.id - b.id);
+
+            tbody.innerHTML = sorted.map(rank => `
+                <tr>
+                    <td>${rank.id}</td>
+                    <td style="font-weight: 500;">${escapeHtml(rank.name)}</td>
+                    <td>${rank.pointRequirement !== null ? rank.pointRequirement : '<span style="color:#9ca3af;">NULL</span>'}</td>
+                    <td>${rank.diaryPointRequirement !== null ? rank.diaryPointRequirement : 0}</td>
+                    <td>${rank.masterDiaryRequirement !== null ? rank.masterDiaryRequirement : 0}</td>
+                    <td>${rank.maintenancePoints !== null ? rank.maintenancePoints : 0}</td>
+                    <td>${rank.discordRoleId !== null ? rank.discordRoleId : '<span style="color:#9ca3af;">NULL</span>'}</td>
+                    <td>
+                        <div class="flex gap-2">
+                            <button onclick="editRank(${rank.id})" class="btn btn-secondary btn-sm">Edit</button>
+                            <button onclick="deleteRank(${rank.id})" class="btn btn-danger btn-sm">Delete</button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function showAddRankModal() {
+            document.getElementById('rankModalTitle').textContent = 'Add Rank';
+            document.getElementById('rankId').value = '';
+            document.getElementById('rankId').disabled = false;
+            document.getElementById('rankName').value = '';
+            document.getElementById('rankPointRequirement').value = '';
+            document.getElementById('rankDiaryPointRequirement').value = '0';
+            document.getElementById('rankMasterDiaryRequirement').value = '0';
+            document.getElementById('rankMaintenancePoints').value = '0';
+            document.getElementById('rankDiscordRoleId').value = '';
+            document.getElementById('rankModal').classList.add('show');
+        }
+
+        function editRank(rankId) {
+            const rank = allRanksData.find(r => r.id === rankId);
+            if (!rank) return;
+
+            document.getElementById('rankModalTitle').textContent = 'Edit Rank';
+            document.getElementById('rankId').value = rank.id;
+            document.getElementById('rankId').disabled = true;
+            document.getElementById('rankName').value = rank.name || '';
+            document.getElementById('rankPointRequirement').value = rank.pointRequirement !== null ? rank.pointRequirement : '';
+            document.getElementById('rankDiaryPointRequirement').value = rank.diaryPointRequirement !== null ? rank.diaryPointRequirement : 0;
+            document.getElementById('rankMasterDiaryRequirement').value = rank.masterDiaryRequirement !== null ? rank.masterDiaryRequirement : 0;
+            document.getElementById('rankMaintenancePoints').value = rank.maintenancePoints !== null ? rank.maintenancePoints : 0;
+            document.getElementById('rankDiscordRoleId').value = rank.discordRoleId !== null ? rank.discordRoleId : '';
+
+            document.getElementById('rankModal').classList.add('show');
+        }
+
+        function closeRankModal() {
+            document.getElementById('rankModal').classList.remove('show');
+            document.getElementById('rankForm').reset();
+            document.getElementById('rankId').disabled = false;
+        }
+
+        async function saveRank(event) {
+            event.preventDefault();
+
+            const isEdit = document.getElementById('rankId').disabled;
+            const rankId = document.getElementById('rankId').value;
+
+            const payload = {
+                id: rankId,
+                name: document.getElementById('rankName').value.trim(),
+                pointRequirement: document.getElementById('rankPointRequirement').value,
+                diaryPointRequirement: document.getElementById('rankDiaryPointRequirement').value,
+                masterDiaryRequirement: document.getElementById('rankMasterDiaryRequirement').value,
+                maintenancePoints: document.getElementById('rankMaintenancePoints').value,
+                discordRoleId: document.getElementById('rankDiscordRoleId').value
+            };
+
+            const url = isEdit ? `/api/admin/ranks/${rankId}` : '/api/admin/ranks';
+            const method = isEdit ? 'PUT' : 'POST';
+
+            try {
+                const response = await fetch(url, {
+                    method,
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(payload)
+                });
+
+                if (response.ok) {
+                    showAlert(isEdit ? 'Rank updated successfully' : 'Rank added successfully');
+                    closeRankModal();
+                    loadRanks();
+                } else {
+                    const error = await response.json();
+                    showAlert(error.error || 'Failed to save rank', 'error');
+                }
+            } catch (error) {
+                console.error('Error saving rank:', error);
+                showAlert('Failed to save rank', 'error');
+            }
+        }
+
+        async function deleteRank(rankId) {
+            if (!confirm('Are you sure you want to delete this rank?')) return;
+
+            try {
+                const response = await fetch(`/api/admin/ranks/${rankId}`, {
+                    method: 'DELETE'
+                });
+
+                if (response.ok) {
+                    showAlert('Rank deleted successfully');
+                    loadRanks();
+                } else {
+                    const error = await response.json();
+                    showAlert(error.error || 'Failed to delete rank', 'error');
+                }
+            } catch (error) {
+                console.error('Error deleting rank:', error);
+                showAlert('Failed to delete rank', 'error');
+            }
+        }
+
+        // ============================================
+        // Diary Times Management
+        // ============================================
+
+        async function loadBosses() {
+            try {
+                const response = await fetch('/api/admin/bosses');
+                const data = await response.json();
+                bossesById = {};
+                (data.data || []).forEach(b => { bossesById[b.id] = b.name; });
+            } catch (error) {
+                console.error('Error loading bosses:', error);
+            }
+        }
+
+        function updateDiaryTimeBossNameHint() {
+            const bossIdInput = document.getElementById('diaryTimeBossId').value;
+            const hint = document.getElementById('diaryTimeBossNameHint');
+            const bossName = bossesById[bossIdInput];
+            hint.textContent = bossIdInput ? (bossName ? `Boss: ${bossName}` : 'Unknown boss ID') : '\u00A0';
+        }
+
+        async function loadDiaryTimes() {
+            try {
+                const response = await fetch('/api/admin/diarytimes');
+                const data = await response.json();
+
+                allDiaryTimesData = data.data;
+                renderDiaryTimesTable(allDiaryTimesData);
+                document.getElementById('diaryTimesStats').innerHTML = `<span>Total entries: ${allDiaryTimesData.length}</span>`;
+
+            } catch (error) {
+                console.error('Error loading diary times:', error);
+                showAlert('Failed to load diary times', 'error');
+            }
+        }
+
+        function filterDiaryTimes() {
+            const search = document.getElementById('diaryTimeSearchInput').value.trim().toLowerCase();
+
+            if (!search) {
+                renderDiaryTimesTable(allDiaryTimesData);
+                return;
+            }
+
+            const filtered = allDiaryTimesData.filter(row =>
+                String(row.diaryId).includes(search) ||
+                String(row.bossId).includes(search) ||
+                (row.bossName && row.bossName.toLowerCase().includes(search))
+            );
+            renderDiaryTimesTable(filtered);
+        }
+
+        function renderDiaryTimesTable(rows) {
+            const tbody = document.getElementById('diaryTimesTableBody');
+
+            if (rows.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="11" class="text-center py-8 text-gray-400">No diary times found</td></tr>';
+                return;
+            }
+
+            const sorted = [...rows].sort((a, b) => a.diaryId - b.diaryId);
+
+            tbody.innerHTML = sorted.map(row => `
+                <tr>
+                    <td>${row.diaryId}</td>
+                    <td>${row.bossId}</td>
+                    <td style="font-weight: 500;">${row.bossName ? escapeHtml(row.bossName) : '<span style="color:#9ca3af;">Unknown</span>'}</td>
+                    <td>${row.scale !== null ? row.scale : ''}</td>
+                    <td>${row.maxDifficulty !== null ? row.maxDifficulty : ''}</td>
+                    <td>${escapeHtml(row.timeEasy || '0')}</td>
+                    <td>${escapeHtml(row.timeMedium || '0')}</td>
+                    <td>${escapeHtml(row.timeHard || '0')}</td>
+                    <td>${escapeHtml(row.timeElite || '0')}</td>
+                    <td>${escapeHtml(row.timeMaster || '0')}</td>
+                    <td>
+                        <div class="flex gap-2">
+                            <button onclick="editDiaryTime(${row.diaryId})" class="btn btn-secondary btn-sm">Edit</button>
+                            <button onclick="deleteDiaryTime(${row.diaryId})" class="btn btn-danger btn-sm">Delete</button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function showAddDiaryTimeModal() {
+            document.getElementById('diaryTimeModalTitle').textContent = 'Add Diary Time';
+            document.getElementById('diaryTimeDiaryId').value = '';
+            document.getElementById('diaryTimeDiaryId').disabled = false;
+            document.getElementById('diaryTimeBossId').value = '';
+            document.getElementById('diaryTimeScale').value = '';
+            document.getElementById('diaryTimeMaxDifficulty').value = '';
+            document.getElementById('diaryTimeEasy').value = '0';
+            document.getElementById('diaryTimeMedium').value = '0';
+            document.getElementById('diaryTimeHard').value = '0';
+            document.getElementById('diaryTimeElite').value = '0';
+            document.getElementById('diaryTimeMaster').value = '0';
+            document.getElementById('diaryTimeBossNameHint').innerHTML = '&nbsp;';
+            document.getElementById('diaryTimeModal').classList.add('show');
+        }
+
+        function editDiaryTime(diaryId) {
+            const row = allDiaryTimesData.find(r => r.diaryId === diaryId);
+            if (!row) return;
+
+            document.getElementById('diaryTimeModalTitle').textContent = 'Edit Diary Time';
+            document.getElementById('diaryTimeDiaryId').value = row.diaryId;
+            document.getElementById('diaryTimeDiaryId').disabled = true;
+            document.getElementById('diaryTimeBossId').value = row.bossId;
+            document.getElementById('diaryTimeScale').value = row.scale !== null ? row.scale : '';
+            document.getElementById('diaryTimeMaxDifficulty').value = row.maxDifficulty !== null ? row.maxDifficulty : '';
+            document.getElementById('diaryTimeEasy').value = row.timeEasy || '0';
+            document.getElementById('diaryTimeMedium').value = row.timeMedium || '0';
+            document.getElementById('diaryTimeHard').value = row.timeHard || '0';
+            document.getElementById('diaryTimeElite').value = row.timeElite || '0';
+            document.getElementById('diaryTimeMaster').value = row.timeMaster || '0';
+            updateDiaryTimeBossNameHint();
+
+            document.getElementById('diaryTimeModal').classList.add('show');
+        }
+
+        function closeDiaryTimeModal() {
+            document.getElementById('diaryTimeModal').classList.remove('show');
+            document.getElementById('diaryTimeForm').reset();
+            document.getElementById('diaryTimeDiaryId').disabled = false;
+        }
+
+        async function saveDiaryTime(event) {
+            event.preventDefault();
+
+            const isEdit = document.getElementById('diaryTimeDiaryId').disabled;
+            const diaryId = document.getElementById('diaryTimeDiaryId').value;
+
+            const payload = {
+                diaryId: diaryId,
+                bossId: document.getElementById('diaryTimeBossId').value,
+                scale: document.getElementById('diaryTimeScale').value,
+                maxDifficulty: document.getElementById('diaryTimeMaxDifficulty').value,
+                timeEasy: document.getElementById('diaryTimeEasy').value.trim(),
+                timeMedium: document.getElementById('diaryTimeMedium').value.trim(),
+                timeHard: document.getElementById('diaryTimeHard').value.trim(),
+                timeElite: document.getElementById('diaryTimeElite').value.trim(),
+                timeMaster: document.getElementById('diaryTimeMaster').value.trim()
+            };
+
+            const url = isEdit ? `/api/admin/diarytimes/${diaryId}` : '/api/admin/diarytimes';
+            const method = isEdit ? 'PUT' : 'POST';
+
+            try {
+                const response = await fetch(url, {
+                    method,
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(payload)
+                });
+
+                if (response.ok) {
+                    showAlert(isEdit ? 'Diary time updated successfully' : 'Diary time added successfully');
+                    closeDiaryTimeModal();
+                    loadDiaryTimes();
+                } else {
+                    const error = await response.json();
+                    showAlert(error.error || 'Failed to save diary time', 'error');
+                }
+            } catch (error) {
+                console.error('Error saving diary time:', error);
+                showAlert('Failed to save diary time', 'error');
+            }
+        }
+
+        async function deleteDiaryTime(diaryId) {
+            if (!confirm('Are you sure you want to delete this diary time entry?')) return;
+
+            try {
+                const response = await fetch(`/api/admin/diarytimes/${diaryId}`, {
+                    method: 'DELETE'
+                });
+
+                if (response.ok) {
+                    showAlert('Diary time deleted successfully');
+                    loadDiaryTimes();
+                } else {
+                    const error = await response.json();
+                    showAlert(error.error || 'Failed to delete diary time', 'error');
+                }
+            } catch (error) {
+                console.error('Error deleting diary time:', error);
+                showAlert('Failed to delete diary time', 'error');
+            }
+        }
+
+        // ============================================
+        // Setup Values Management
+        // ============================================
+
+        async function loadSetupValues() {
+            try {
+                const response = await fetch('/api/admin/setupvalues');
+                const data = await response.json();
+
+                allSetupValuesData = data.data;
+                renderSetupValuesTable(allSetupValuesData);
+                document.getElementById('setupValuesStats').innerHTML = `<span>Total setup values: ${allSetupValuesData.length}</span>`;
+
+            } catch (error) {
+                console.error('Error loading setup values:', error);
+                showAlert('Failed to load setup values', 'error');
+            }
+        }
+
+        function filterSetupValues() {
+            const search = document.getElementById('setupValueSearchInput').value.trim().toLowerCase();
+
+            if (!search) {
+                renderSetupValuesTable(allSetupValuesData);
+                return;
+            }
+
+            const filtered = allSetupValuesData.filter(row =>
+                (row.Name || '').toLowerCase().includes(search)
+            );
+            renderSetupValuesTable(filtered);
+        }
+
+        function renderSetupValuesTable(rows) {
+            const tbody = document.getElementById('setupValuesTableBody');
+
+            if (rows.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="text-center py-8 text-gray-400">No setup values found</td></tr>';
+                return;
+            }
+
+            const sorted = [...rows].sort((a, b) => a.Id - b.Id);
+
+            tbody.innerHTML = sorted.map(row => `
+                <tr>
+                    <td>${row.Id}</td>
+                    <td style="font-weight: 500;">${escapeHtml(row.Name || '')}</td>
+                    <td>${row.Value !== null ? row.Value : ''}</td>
+                    <td>
+                        <div class="flex gap-2">
+                            <button onclick="editSetupValue(${row.Id})" class="btn btn-secondary btn-sm">Edit</button>
+                            <button onclick="deleteSetupValue(${row.Id})" class="btn btn-danger btn-sm">Delete</button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function showAddSetupValueModal() {
+            document.getElementById('setupValueModalTitle').textContent = 'Add Setup Value';
+            document.getElementById('setupValueId').value = '';
+            document.getElementById('setupValueName').value = '';
+            document.getElementById('setupValueValue').value = '';
+            document.getElementById('setupValueModal').classList.add('show');
+        }
+
+        function editSetupValue(setupId) {
+            const row = allSetupValuesData.find(r => r.Id === setupId);
+            if (!row) return;
+
+            document.getElementById('setupValueModalTitle').textContent = 'Edit Setup Value';
+            document.getElementById('setupValueId').value = row.Id;
+            document.getElementById('setupValueName').value = row.Name || '';
+            document.getElementById('setupValueValue').value = row.Value !== null ? row.Value : '';
+
+            document.getElementById('setupValueModal').classList.add('show');
+        }
+
+        function closeSetupValueModal() {
+            document.getElementById('setupValueModal').classList.remove('show');
+            document.getElementById('setupValueForm').reset();
+        }
+
+        async function saveSetupValue(event) {
+            event.preventDefault();
+
+            const setupId = document.getElementById('setupValueId').value;
+            const payload = {
+                Name: document.getElementById('setupValueName').value.trim(),
+                Value: document.getElementById('setupValueValue').value
+            };
+
+            const isEdit = !!setupId;
+            const url = isEdit ? `/api/admin/setupvalues/${setupId}` : '/api/admin/setupvalues';
+            const method = isEdit ? 'PUT' : 'POST';
+
+            try {
+                const response = await fetch(url, {
+                    method,
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(payload)
+                });
+
+                if (response.ok) {
+                    showAlert(isEdit ? 'Setup value updated successfully' : 'Setup value added successfully');
+                    closeSetupValueModal();
+                    loadSetupValues();
+                } else {
+                    const error = await response.json();
+                    showAlert(error.error || 'Failed to save setup value', 'error');
+                }
+            } catch (error) {
+                console.error('Error saving setup value:', error);
+                showAlert('Failed to save setup value', 'error');
+            }
+        }
+
+        async function deleteSetupValue(setupId) {
+            if (!confirm('Are you sure you want to delete this setup value?')) return;
+
+            try {
+                const response = await fetch(`/api/admin/setupvalues/${setupId}`, {
+                    method: 'DELETE'
+                });
+
+                if (response.ok) {
+                    showAlert('Setup value deleted successfully');
+                    loadSetupValues();
+                } else {
+                    const error = await response.json();
+                    showAlert(error.error || 'Failed to delete setup value', 'error');
+                }
+            } catch (error) {
+                console.error('Error deleting setup value:', error);
+                showAlert('Failed to delete setup value', 'error');
+            }
+        }
+
+        // ============================================
+        // Collection Log Nicknames
+        // ============================================
+
+        const CLOG_IGNORE = '__ignore__'; // matched but never counted, e.g. "avernic treads"
+        let clogRaids = [];
+        let clogAliases = [];
+        let clogAliasesLoadedOnce = false;
+
+        async function loadClogAliases() {
+            try {
+                const response = await fetch('/api/clog/config');
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || response.statusText);
+
+                clogRaids = data.raids || [];
+                clogAliases = data.aliases || [];
+                if (data.warning) {
+                    showAlert(`Nickname table unavailable, showing built-in defaults (changes won't save): ${data.warning}`, 'error');
+                }
+
+                const select = document.getElementById('clogAliasItemSelect');
+                const previous = select.value;
+                select.innerHTML = clogRaids.map(raid => `
+                    <optgroup label="${escapeHtml(raid.name)}">
+                        ${raid.items.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join('')}
+                    </optgroup>`).join('') +
+                    `<optgroup label="Not a raid item"><option value="${CLOG_IGNORE}">Ignore this phrase</option></optgroup>`;
+                if (previous) select.value = previous;
+
+                renderClogAliasesTable();
+                document.getElementById('clogAliasesStats').innerHTML =
+                    `<span>${clogAliases.length} nicknames across ${clogRaids.reduce((n, r) => n + r.items.length, 0)} items</span>`;
+            } catch (error) {
+                console.error('Error loading clog nicknames:', error);
+                showAlert('Failed to load collection log nicknames', 'error');
+            }
+        }
+
+        function renderClogAliasesTable() {
+            const tbody = document.getElementById('clogAliasesTableBody');
+            const search = document.getElementById('clogAliasSearchInput').value.trim().toLowerCase();
+
+            const rows = [];
+            const groups = clogRaids.flatMap(raid => raid.items.map(item => ({ raid: raid.name, item, label: item })));
+            groups.push({ raid: '-', item: CLOG_IGNORE, label: 'Ignored phrases (never counted)' });
+            groups.forEach(({ raid, item, label }) => {
+                const aliases = clogAliases.filter(a => a.item_name === item);
+                const matches = !search || label.toLowerCase().includes(search) ||
+                    aliases.some(a => a.alias.toLowerCase().includes(search));
+                if (!matches) return;
+
+                const chips = aliases.map(a => `
+                    <span class="inline-flex items-center gap-1 mr-1 mb-1 px-2 py-1 rounded bg-gray-700 text-sm">
+                        ${escapeHtml(a.alias)}
+                        <button onclick="deleteClogAlias(${a.id})" title="Remove nickname" class="text-red-400 hover:text-red-300">&times;</button>
+                    </span>`).join('');
+                rows.push(`
+                    <tr>
+                        <td class="text-gray-400">${escapeHtml(raid)}</td>
+                        <td style="font-weight: 500;">${escapeHtml(label)}</td>
+                        <td>${chips || '<span class="text-gray-500">-</span>'}</td>
+                    </tr>`);
+            });
+
+            tbody.innerHTML = rows.length
+                ? rows.join('')
+                : '<tr><td colspan="3" class="text-center py-8 text-gray-400">No items found</td></tr>';
+        }
+
+        async function addClogAlias() {
+            const itemName = document.getElementById('clogAliasItemSelect').value;
+            const input = document.getElementById('clogAliasInput');
+            const alias = input.value.trim();
+            if (!itemName || !alias) {
+                showAlert('Pick an item and type a nickname', 'error');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/admin/clog/aliases', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ item_name: itemName, alias })
+                });
+                const result = await response.json();
+                if (response.ok) {
+                    showAlert(itemName === CLOG_IGNORE ? `"${alias}" will be ignored` : `Added "${alias}" for ${itemName}`);
+                    input.value = '';
+                    loadClogAliases();
+                } else {
+                    showAlert(result.error || 'Failed to add nickname', 'error');
+                }
+            } catch (error) {
+                console.error('Error adding clog nickname:', error);
+                showAlert('Failed to add nickname', 'error');
+            }
+        }
+
+        async function deleteClogAlias(aliasId) {
+            const alias = clogAliases.find(a => a.id === aliasId);
+            if (!confirm(`Remove nickname "${alias ? alias.alias : aliasId}"?`)) return;
+
+            try {
+                const response = await fetch(`/api/admin/clog/aliases/${aliasId}`, { method: 'DELETE' });
+                if (response.ok) {
+                    showAlert('Nickname removed');
+                    loadClogAliases();
+                } else {
+                    const error = await response.json();
+                    showAlert(error.error || 'Failed to remove nickname', 'error');
+                }
+            } catch (error) {
+                console.error('Error deleting clog nickname:', error);
+                showAlert('Failed to remove nickname', 'error');
+            }
+        }
+
+        // ============================================
+        // Discord Checklists Management
+        // ============================================
+
+        let allChecklistsData = [];
+        let checklistsLoadedOnce = false;
+        let checklistEditorState = null; // { id, name, bosses: [{name, sections: [{name, points: []}]}] }
+
+        async function loadChecklists() {
+            try {
+                const response = await fetch('/api/admin/checklists');
+                const data = await response.json();
+
+                if (!response.ok || !data.data) {
+                    showAlert(data.error || 'Failed to load checklists', 'error');
+                    document.getElementById('checklistsStats').textContent = 'Failed to load checklists';
+                    return;
+                }
+
+                allChecklistsData = data.data;
+                renderChecklistsTable(allChecklistsData);
+                document.getElementById('checklistsStats').innerHTML = `<span>Total checklists: ${allChecklistsData.length}</span>`;
+
+            } catch (error) {
+                console.error('Error loading checklists:', error);
+                showAlert('Failed to load checklists', 'error');
+            }
+        }
+
+        function renderChecklistsTable(rows) {
+            const tbody = document.getElementById('checklistsTableBody');
+
+            if (rows.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="3" class="text-center py-8 text-gray-400">No checklists found</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = rows.map(row => `
+                <tr>
+                    <td>${row.id}</td>
+                    <td style="font-weight: 500;">${escapeHtml(row.name)}</td>
+                    <td>
+                        <div class="flex gap-2">
+                            <button onclick="editChecklist(${row.id})" class="btn btn-secondary btn-sm">Edit</button>
+                            <button onclick="deleteChecklist(${row.id})" class="btn btn-danger btn-sm">Delete</button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function showAddChecklist() {
+            checklistEditorState = { id: null, name: '', bosses: [] };
+            showChecklistEditor();
+        }
+
+        function editChecklist(id) {
+            const row = allChecklistsData.find(r => r.id === id);
+            if (!row) return;
+
+            const bosses = (row.data && row.data.bosses) ? JSON.parse(JSON.stringify(row.data.bosses)) : [];
+            checklistEditorState = { id: row.id, name: row.name || '', bosses };
+            showChecklistEditor();
+        }
+
+        function showChecklistEditor() {
+            document.getElementById('checklistEditorTitle').textContent =
+                checklistEditorState.id ? 'Edit Checklist' : 'Add Checklist';
+            document.getElementById('checklistNameInput').value = checklistEditorState.name;
+            document.getElementById('checklistEditor').style.display = 'block';
+            renderChecklistEditorBosses();
+            document.getElementById('checklistEditor').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function cancelChecklistEditor() {
+            checklistEditorState = null;
+            document.getElementById('checklistEditor').style.display = 'none';
+        }
+
+        async function saveChecklist() {
+            const name = checklistEditorState.name.trim();
+            if (!name) {
+                showAlert('Checklist name is required', 'error');
+                return;
+            }
+
+            const payload = {
+                name,
+                data: { bosses: checklistEditorState.bosses }
+            };
+
+            const isEdit = !!checklistEditorState.id;
+            const url = isEdit ? `/api/admin/checklists/${checklistEditorState.id}` : '/api/admin/checklists';
+            const method = isEdit ? 'PUT' : 'POST';
+
+            try {
+                const response = await fetch(url, {
+                    method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (response.ok) {
+                    showAlert(isEdit ? 'Checklist updated successfully' : 'Checklist added successfully');
+                    cancelChecklistEditor();
+                    loadChecklists();
+                } else {
+                    const error = await response.json();
+                    showAlert(error.error || 'Failed to save checklist', 'error');
+                }
+            } catch (error) {
+                console.error('Error saving checklist:', error);
+                showAlert('Failed to save checklist', 'error');
+            }
+        }
+
+        async function deleteChecklist(id) {
+            if (!confirm('Are you sure you want to delete this checklist?')) return;
+
+            try {
+                const response = await fetch(`/api/admin/checklists/${id}`, { method: 'DELETE' });
+
+                if (response.ok) {
+                    showAlert('Checklist deleted successfully');
+                    loadChecklists();
+                } else {
+                    const error = await response.json();
+                    showAlert(error.error || 'Failed to delete checklist', 'error');
+                }
+            } catch (error) {
+                console.error('Error deleting checklist:', error);
+                showAlert('Failed to delete checklist', 'error');
+            }
+        }
+
+        function renderChecklistEditorBosses() {
+            const container = document.getElementById('checklistEditorBosses');
+            const bosses = checklistEditorState.bosses;
+
+            if (bosses.length === 0) {
+                container.innerHTML = '<p class="text-gray-400 text-center py-4">No bosses yet. Click "Add Boss" to begin.</p>';
+                return;
+            }
+
+            container.innerHTML = bosses.map((boss, bi) => {
+                const sectionsHtml = (boss.sections || []).map((section, si) => `
+                    <div class="flex items-center gap-2 mb-2">
+                        <span class="text-xs text-gray-500" style="width: 24px;">S${si + 1}</span>
+                        <input type="text" value="${escapeHtml(section)}" placeholder="Section text"
+                               oninput="checklistEditorState.bosses[${bi}].sections[${si}] = this.value"
+                               style="flex: 1;">
+                        <button onclick="moveChecklistSection(${bi}, ${si}, -1)" class="btn btn-secondary btn-sm">↑</button>
+                        <button onclick="moveChecklistSection(${bi}, ${si}, 1)" class="btn btn-secondary btn-sm">↓</button>
+                        <button onclick="deleteChecklistSection(${bi}, ${si})" class="btn btn-danger btn-sm">✕</button>
+                    </div>
+                `).join('');
+
+                return `
+                    <div class="p-3 rounded-md" style="background: #122a3d; border: 1px solid #2a608d;">
+                        <div class="flex items-center gap-2 mb-2">
+                            <span class="text-sm font-bold" style="color: #e2e8f0;">Boss</span>
+                            <input type="text" value="${escapeHtml(boss.name)}" placeholder="Boss name (e.g. Maiden)"
+                                   oninput="checklistEditorState.bosses[${bi}].name = this.value"
+                                   style="flex: 1;">
+                            <button onclick="moveChecklistBoss(${bi}, -1)" class="btn btn-secondary btn-sm">↑</button>
+                            <button onclick="moveChecklistBoss(${bi}, 1)" class="btn btn-secondary btn-sm">↓</button>
+                            <button onclick="deleteChecklistBoss(${bi})" class="btn btn-danger btn-sm">✕</button>
+                        </div>
+                        <div class="p-3 rounded-md mb-2" style="background: #0f1f2d; border: 1px solid #224b6d;">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-sm font-semibold" style="color: #00a3d1;">Sections</span>
+                                <button onclick="addChecklistSection(${bi})" class="btn btn-secondary btn-sm">Add Section</button>
+                            </div>
+                            ${sectionsHtml || '<p class="text-xs text-gray-500">No sections yet.</p>'}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function addChecklistBoss() {
+            checklistEditorState.bosses.push({ name: '', sections: [] });
+            renderChecklistEditorBosses();
+        }
+
+        function deleteChecklistBoss(bi) {
+            checklistEditorState.bosses.splice(bi, 1);
+            renderChecklistEditorBosses();
+        }
+
+        function moveChecklistBoss(bi, dir) {
+            const arr = checklistEditorState.bosses;
+            const ni = bi + dir;
+            if (ni < 0 || ni >= arr.length) return;
+            const tmp = arr[bi];
+            arr[bi] = arr[ni];
+            arr[ni] = tmp;
+            renderChecklistEditorBosses();
+        }
+
+        function addChecklistSection(bi) {
+            checklistEditorState.bosses[bi].sections.push('');
+            renderChecklistEditorBosses();
+        }
+
+        function deleteChecklistSection(bi, si) {
+            checklistEditorState.bosses[bi].sections.splice(si, 1);
+            renderChecklistEditorBosses();
+        }
+
+        function moveChecklistSection(bi, si, dir) {
+            const arr = checklistEditorState.bosses[bi].sections;
+            const ni = si + dir;
+            if (ni < 0 || ni >= arr.length) return;
+            const tmp = arr[si];
+            arr[si] = arr[ni];
+            arr[ni] = tmp;
+            renderChecklistEditorBosses();
+        }
+
+        // Initialize
+        checkAuth();
+    </script>
+</body>
+</html>

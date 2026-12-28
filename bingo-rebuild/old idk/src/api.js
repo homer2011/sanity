@@ -1,0 +1,126 @@
+// API client for the Sanity Bingo backend.
+// All endpoints are served from /api on the same origin.
+
+const BASE = '/api'
+
+async function request(path, options = {}) {
+  const res = await fetch(`${BASE}${path}`, options)
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`
+    try {
+      const body = await res.json()
+      message = body.error || message
+    } catch {
+      /* ignore non-JSON error bodies */
+    }
+    throw new Error(message)
+  }
+  return res.json()
+}
+
+const get = (path) => request(path)
+const post = (path, body) =>
+  request(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+
+// --- Auth ---
+// Discord login, the same one as the admin page. Council and roles with
+// bingoAdmin = 1 in sanity2.roles may use the builder. The server checks this
+// again on every change, so this only decides what the builder page shows.
+export const getBuilderAccess = () => get('/bingo/access')
+export const LOGIN_URL = '/auth/login?next=builder'
+export const LOGOUT_URL = '/auth/logout'
+
+// --- Events ---
+export const getEvents = () => get('/bingo/events')
+export const createEvent = (data) => post('/bingo/create_event', data)
+export const updateEvent = (data) => post('/bingo/update_event', data)
+export const fetchKc = (data) => post('/bingo/fetch_kc', data)
+
+// --- Board ---
+export const getBoard = (eventId) =>
+  get(`/bingo/board${eventId ? `?event_id=${eventId}` : ''}`)
+export const getBoardDetails = (eventId) => get(`/bingo/board_details/${eventId}`)
+export const getBoardSettings = (eventId) => get(`/bingo/board_settings/${eventId}`)
+export const updateBoard = (data) => post('/bingo/update_board', data)
+export const copyBoard = (data) => post('/bingo/copy_board', data)
+
+// --- Teams ---
+export const getTeams = (eventId) =>
+  get(`/bingo/teams${eventId ? `?event_id=${eventId}` : ''}`)
+export const getTeamMembers = (eventId) =>
+  get(`/bingo/teammembers${eventId ? `?event_id=${eventId}` : ''}`)
+export const addTeam = (data) => post('/bingo/add_team', data)
+export const deleteTeam = (data) => post('/bingo/delete_team', data)
+export const updateTeam = (data) => post('/bingo/update_team', data)
+export const importTeams = (data) => post('/bingo/import_teams', data)
+export const addTeamMember = (data) => post('/bingo/add_team_member', data)
+export const removeTeamMember = (data) => post('/bingo/remove_team_member', data)
+export const updateMemberRsn = (data) => post('/bingo/update_member_rsn', data)
+export const uploadTeamImage = (teamId, file) => {
+  const fd = new FormData()
+  fd.append('team_id', teamId)
+  fd.append('file', file)
+  return request('/bingo/upload_team_image', {
+    method: 'POST',
+    body: fd,
+  })
+}
+
+// --- Drops ---
+export const getDrops = (eventId) =>
+  get(`/bingo/drops${eventId ? `?event_id=${eventId}` : ''}`)
+export const getDropNames = () => get('/bingo/drop_names')
+export const massUpdateDropNames = (data) => post('/bingo/mass_update_drop_names', data)
+export const syncDropNames = (data) => post('/bingo/sync_drop_names', data)
+export const removeBingoFlag = (data) => post('/bingo/remove_bingo_flag', data)
+export const getDropAssignments = (eventId) =>
+  get(`/bingo/drop_assignments${eventId ? `?event_id=${eventId}` : ''}`)
+export const assignDropToTile = (data) => post('/bingo/assign_drop_to_tile', data)
+export const unassignDrop = (data) => post('/bingo/unassign_drop', data)
+
+// --- Levels: drops approved to count despite being before the level unlocked ---
+export const getLevelOverrides = (eventId) =>
+  get(`/bingo/level_overrides?event_id=${eventId}`)
+export const addLevelOverride = (data) => post('/bingo/add_level_override', data)
+export const removeLevelOverride = (data) => post('/bingo/remove_level_override', data)
+
+// --- Stats / KC ---
+// KC gained during the bingo. Without an id: whichever bingo synced last.
+export const getRsnKc = (eventId) =>
+  get(`/getRSNkc${eventId ? `?event_id=${eventId}` : ''}`)
+export const getBossEhb = (eventId) =>
+  get(`/bingo/bossehb${eventId ? `?event_id=${eventId}` : ''}`)
+export const updateBossEhb = (data) => post('/bingo/update_boss_ehb', data)
+export const deleteBossEhb = (data) => post('/bingo/delete_boss_ehb', data)
+export const massUpdateEhb = (eventId, data) => post(`/bingo/mass_update_ehb?event_id=${eventId}`, data)
+export const getRaidItemValues = (eventId) =>
+  get(`/bingo/raiditemvalues${eventId ? `?event_id=${eventId}` : ''}`)
+export const getKcSnapshots = (eventId) =>
+  get(`/bingo/kc_snapshots${eventId ? `?event_id=${eventId}` : ''}`)
+
+// --- Builder / Config ---
+export const getBossItems = () => get('/bingo/bossitems')
+export const updateBossItem = (data) => post('/bingo/update_boss_item', data)
+export const deleteBossItem = (data) => post('/bingo/delete_boss_item', data)
+export const massUpdateItems = (data) => post('/bingo/mass_update_items', data)
+export const getTileItems = (eventId) =>
+  get(`/bingo/tileitems${eventId ? `?event_id=${eventId}` : ''}`)
+export const getBossImages = () => get('/bingo/boss_images')
+export const updateBossImage = (data) => post('/bingo/update_boss_image', data)
+export const deleteBossImage = (data) => post('/bingo/delete_boss_image', data)
+export const getBossMapping = () => get('/bingo/boss_mapping')
+export const saveBossMapping = (data) => post('/bingo/save_boss_mapping', data)
+export const womTroubleshoot = (eventId) =>
+  get(`/bingo/wom_troubleshoot${eventId ? `?event_id=${eventId}` : ''}`)
+
+// --- Users ---
+export const getUsersList = () => get('/users/list')
+export const getUsersRsns = () => get('/bingo/users_rsns')
+
+// --- Overview ---
+export const getOverview = (eventId) =>
+  get(`/bingo/overview${eventId ? `?event_id=${eventId}` : ''}`)

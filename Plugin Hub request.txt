@@ -1,0 +1,27 @@
+LINK (opens the request, filled in; press Create pull request)
+https://github.com/runelite/plugin-hub/compare/master...homer2011:plugin-hub:sanity-submissions?expand=1&title=Add%20Sanity%20Submissions&body=Adds%20Sanity%20Submissions%2C%20a%20plugin%20for%20members%20of%20the%20Sanity%20clan.%20It%20notices%20drops%20and%20raid%20times%2C%20works%20out%20who%20was%20on%20the%20team%2C%20and%20lets%20the%20player%20send%20them%20to%20the%20clan's%20Discord%20with%20a%20screenshot.%0A%0AIt%20also%20helps%20during%20a%20clan%20bingo%3A%20it%20offers%20items%20on%20the%20bingo%20list%20whatever%20they%20are%20worth%2C%20marks%20them%20as%20bingo%20drops%2C%20and%20shows%20the%20board%20with%20each%20team's%20progress%20in%20the%20side%20panel.%20If%20the%20player%20fills%20in%20the%20bingo%20codeword%2C%20it%20is%20shown%20on%20screen%20with%20the%20time%2C%20so%20screenshots%20prove%20when%20they%20were%20taken.%0A%0A-%20Nothing%20is%20submitted%20until%20the%20player%20presses%20Submit%20or%20types%20%3A%3Asubmit.%0A-%20Submissions%20go%20to%20a%20Discord%20webhook%20the%20player%20pastes%20in.%20Other%20hosts%20are%20refused.%0A-%20%22Use%20the%20clan%20website%22%20is%20off%20by%20default%20and%20has%20a%20warning.%20When%20on%2C%20the%20plugin%20reads%20clan%20data%20and%20the%20bingo%20board%20from%20sanityosrs.com%2C%20sends%20it%20the%20player's%20name%20to%20show%20the%20status%20of%20earlier%20submissions%2C%20and%20gets%20bingo%20pictures%20from%20the%20OSRS%20Wiki.%0A-%20No%20extra%20dependencies%2C%20no%20reflection%2C%20no%20file%20access%2C%20and%20no%20input%20to%20the%20game.%0A%0ACONTRIBUTING.md%20lists%20what%20each%20class%20does.%20All%20network%20code%20is%20in%20DiscordSender%20and%20ClanWebsite.%0A%0AGenerated-by%3A%20Claude%20Code%0A%0A%F0%9F%A4%96%20Generated%20with%20%5BClaude%20Code%5D(https%3A%2F%2Fclaude.com%2Fclaude-code)%0A
+
+FILE: plugins/sanity-submissions
+repository=https://github.com/homer2011/sanity-submissions.git
+commit=3c669f87eb9c42e5ac8f3f12d2ccb46ff95ea4ed
+warning=This plugin submits your IP address, and may submit various account information and screenshots, to 3rd-party servers not controlled or verified by RuneLite developers.
+(already on the branch sanity-submissions of homer2011/plugin-hub)
+
+TITLE
+Add Sanity Submissions
+
+DESCRIPTION
+Adds Sanity Submissions, a plugin for members of the Sanity clan. It notices drops and raid times, works out who was on the team, and lets the player send them to the clan's Discord with a screenshot.
+
+It also helps during a clan bingo: it offers items on the bingo list whatever they are worth, marks them as bingo drops, and shows the board with each team's progress in the side panel. If the player fills in the bingo codeword, it is shown on screen with the time, so screenshots prove when they were taken.
+
+- Nothing is submitted until the player presses Submit or types ::submit.
+- Submissions go to a Discord webhook the player pastes in. Other hosts are refused.
+- "Use the clan website" is off by default and has a warning. When on, the plugin reads clan data and the bingo board from sanityosrs.com, sends it the player's name to show the status of earlier submissions, and gets bingo pictures from the OSRS Wiki.
+- No extra dependencies, no reflection, no file access, and no input to the game.
+
+CONTRIBUTING.md lists what each class does. All network code is in DiscordSender and ClanWebsite.
+
+Generated-by: Claude Code
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

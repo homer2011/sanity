@@ -1,0 +1,340 @@
+"""Turns posts from the Sanity Submissions RuneLite plugin into normal submissions.
+
+The plugin posts through a Discord webhook: a readable line, a screenshot and sanity-submission.json.
+Only the JSON is trusted for data, and only after the checks below. Anyone with the webhook link could
+post one, so the person it names still has to press "Looks good", exactly as after /submit and
+/pbsubmission. From that button on, the existing code in dropSubmit.py and pbSubmit.py takes over.
+"""
+import datetime
+import difflib
+import json
+import re
+from io import BytesIO
+
+import discord
+from discord.ext import commands
+
+from . import dropSubmit, pbSubmit
+from ..handlers.DatabaseHandler import db, get_bingo_drop_names, get_bosses, insert_drop_into_submissions, insert_Personal_Best, mycursor, \
+    testingservers
+from ..handlers.EmbedHandler import PLUGIN_LABEL, embedVariable, greenDropsEmbed
+
+DATA_FILE = "sanity-submission.json"
+FORMAT_VERSION = 1
+MAX_DATA_BYTES = 20000
+TIME_FORMAT = re.compile(r"^\d{2,3}:[0-5]\d\.\d{2}$")
+
+# The webhook can be in any channel or server the bot can read. The submissions always go here, in the Sanity server.
+DROPS_CHANNEL = 573678563874570265
+PBS_CHANNEL = 743611491638313081
+
+# Teammates who both run the plugin report the same drop. Their clocks can differ a little.
+SAME_DROP_SECONDS = 5 * 60
+REMEMBER_SECONDS = 24 * 60 * 60
+
+STATUS_DECLINED = 3
+STATUS_DELETED = 5
+
+
+class Rejected(Exception):
+    """The submission can't be used. The text is shown to the user."""
+
+
+def rsnKey(rsn):
+    """OSRS treats spaces, underscores and dashes in names as the same character."""
+    return " ".join(re.sub(r"[_\-\u00a0]", " ", str(rsn or "")).lower().split())
+
+
+def getMembersByRsn():
+    """{rsn: (userId, displayName)} for the main and alts of every active member"""
+    mycursor.execute("select userId, displayName, mainRSN, altRSN, alt2RSN from sanity2.users where isActive = 1")
+    members = {}
+    for userId, displayName, mainRsn, altRsn, alt2Rsn in mycursor.fetchall():
+        for rsn in (alt2Rsn, altRsn, mainRsn):
+            if rsnKey(rsn):
+                members[rsnKey(rsn)] = (userId, displayName)
+    return members
+
+
+def matchTeam(names, members):
+    """Splits names into matched members, each once even if their alt was there too, and unknown names"""
+    matched = {}
+    unknown = []
+    for name in names:
+        member = members.get(rsnKey(name))
+        if member:
+            matched[member[0]] = member[1]
+        else:
+            unknown.append(name)
+    return matched, unknown
+
+
+def readText(data, field, maxLength):
+    value = data.get(field)
+    if not isinstance(value, str):
+        raise Rejected("The plugin sent something I can't read. Is it up to date?")
+    # backticks and @ would let the text format itself or ping people, and backslashes break the edit form's sql
+    return value.replace("`", "'").replace("@", "").replace("\\", "").strip()[:maxLength]
+
+
+def readNumber(data, field, lowest, highest):
+    value = data.get(field)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise Rejected("The plugin sent something I can't read. Is it up to date?")
+    return int(max(lowest, min(highest, value)))
+
+
+def readData(raw):
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except ValueError:
+        raise Rejected("The plugin sent something I can't read. Is it up to date?")
+    if not isinstance(data, dict) or data.get("version") != FORMAT_VERSION:
+        raise Rejected("This was sent by a different plugin version than I know. Update the plugin.")
+
+    names = data.get("members")
+    if not isinstance(names, list) or not 0 < len(names) <= 100 or not all(isinstance(n, str) for n in names):
+        raise Rejected("The plugin sent no team.")
+
+    clean = {
+        "type": data.get("type"),
+        "submitter": readText(data, "submitter", 12),
+        "source": readText(data, "source", 60),
+        "note": readText(data, "note", 300),
+        "members": [readText({"n": n}, "n", 12) for n in names],
+    }
+    if clean["type"] == "drop":
+        clean["item"] = readText(data, "item", 50)
+        clean["recipient"] = readText(data, "recipient", 12)
+        clean["value"] = readNumber(data, "value", 0, 9999)
+        clean["bingo"] = data.get("bingo") is True  # versions before 1.5 don't send it
+        clean["happenedAt"] = readNumber(data, "happenedAt", 0, 10 ** 14) / 1000
+        if not clean["item"]:
+            raise Rejected("The item name is missing.")
+    elif clean["type"] == "pb":
+        clean["time"] = readText(data, "time", 10)
+        clean["scale"] = readNumber(data, "scale", 1, 100)
+        if not TIME_FORMAT.match(clean["time"]):
+            raise Rejected("The time is not in a format I know.")
+    else:
+        raise Rejected("The plugin sent something I can't read. Is it up to date?")
+    return clean
+
+
+def getListedDrop(itemName):
+    """(name, pinned value or None) from the drop list. Items that aren't on it keep their own name."""
+    mycursor.execute("select name, value from sanity2.drops where name = %s", (itemName,))
+    row = mycursor.fetchone()
+    return row if row else (itemName, None)
+
+
+def itemKey(name):
+    """"Scythe of vitur (uncharged)" in the game is "Scythe of Vitur" on the bingo list"""
+    name = str(name).lower().replace("(uncharged)", "")
+    return " ".join(re.sub("['\u2018\u2019]", "", name).split())
+
+
+def findBingoDrop(itemName, bingoNames):
+    """(name on the bingo list, []) or (None, names that look like it)"""
+    byKey = {itemKey(name): name for name in bingoNames}
+    key = itemKey(itemName)
+    if key in byKey:
+        return byKey[key], []
+    # "Avernic defender hilt" is listed as "Avernic Defender", and "Virtus mask" once per boss
+    similar = [k for k in byKey if k and (key.startswith(k) or k.startswith(key))]
+    similar += [k for k in difflib.get_close_matches(key, byKey, n=3, cutoff=0.75) if k not in similar]
+    return None, [byKey[k] for k in similar[:5]]
+
+
+def findSamePb(bossId, scale, time, members):
+    """Id of a pending or accepted pb with the same team and time, also if it came from /pbsubmission"""
+    mycursor.execute(
+        "select submissionId from sanity2.personalbests where bossId = %s and scale = %s and time = %s "
+        "and members = %s and status not in (%s, %s)",
+        (bossId, scale, time, members, STATUS_DECLINED, STATUS_DELETED)
+    )
+    row = mycursor.fetchone()
+    return row[0] if row else None
+
+
+def titleName(displayName):
+    # The buttons read the id after the first "- " in the title, so a name must not contain one
+    return displayName.replace("- ", "-")
+
+
+class PluginSubmit(commands.Cog):
+    def __init__(self, bot):
+        self.client = bot
+        self.recentDrops = []  # (item, team, happenedAt, submission id, link to the bot's message, bingo)
+
+    @commands.Cog.listener()
+    async def on_message(self, message: discord.Message):
+        if not message.webhook_id or not message.guild or message.guild.id not in testingservers:
+            return
+        dataFile = next((a for a in message.attachments if a.filename == DATA_FILE), None)
+        if dataFile is None:
+            return
+        screenshot = next((a for a in message.attachments if str(a.content_type).startswith("image")), None)
+        channel = None
+        submitter = None
+
+        try:
+            if dataFile.size > MAX_DATA_BYTES or screenshot is None:
+                raise Rejected("The screenshot is missing.")
+            data = readData(await dataFile.read())
+            channel = await self.getTargetChannel(data["type"])
+            members = getMembersByRsn()
+            submitter = members.get(rsnKey(data["submitter"]))
+            if not submitter:
+                raise Rejected(f"I don't know the RSN `{data['submitter']}`. Set it with `/changersn` and submit again.")
+            author = await self.getAuthor(channel.guild, submitter[0])
+
+            if data["type"] == "drop":
+                await self.postDrop(channel, data, members, author, screenshot)
+            else:
+                await self.postPb(channel, data, members, author, screenshot)
+        except Rejected as problem:
+            await message.reply(f"❌ {problem}")
+            # The player may not be able to see the webhook's channel
+            if channel and channel.id != message.channel.id:
+                who = f"<@{submitter[0]}> " if submitter else ""
+                await channel.send(f"❌ {who}Your RuneLite submission was not posted. {problem}")
+            return
+
+        # The bot's own message has everything, so the plugin's post only clutters the channel
+        try:
+            await message.delete()
+        except discord.HTTPException as error:
+            print(f"could not delete plugin post {message.id}: {error}")
+
+    async def getTargetChannel(self, submissionType):
+        channelId = DROPS_CHANNEL if submissionType == "drop" else PBS_CHANNEL
+        channel = self.client.get_channel(channelId)
+        if channel is None:
+            try:
+                channel = await self.client.fetch_channel(channelId)
+            except discord.HTTPException:
+                raise Rejected(f"I can't open the submission channel <#{channelId}>. Check my permissions there.")
+        allowed = channel.permissions_for(channel.guild.me)
+        if not (allowed.view_channel and allowed.send_messages and allowed.embed_links and allowed.attach_files):
+            raise Rejected(f"I'm not allowed to post embeds and images in <#{channelId}>. Check my permissions there.")
+        return channel
+
+    async def getAuthor(self, guild, userId):
+        author = guild.get_member(userId)
+        if author is None:
+            try:
+                author = await guild.fetch_member(userId)
+            except discord.HTTPException:
+                raise Rejected("The submitter is not in the Sanity Discord server.")
+        return author
+
+    async def postDrop(self, channel, data, members, author, screenshot):
+        matched, unknown = matchTeam(data["members"], members)
+        recipient = members.get(rsnKey(data["recipient"]))
+        if not recipient or recipient[0] not in matched:
+            raise Rejected(f"`{data['recipient']}` got the drop, but that RSN isn't linked to a clan member. "
+                           "If it's an alt, set it with `/changersn` or use `/submit`.")
+
+        itemName, pinnedValue = getListedDrop(data["item"])
+        value = max(data["value"], pinnedValue or 0)
+
+        gameName = itemName  # a teammate may send the same drop without the bingo tick
+        self.rejectSameDrop(gameName, matched, data["happenedAt"], data["bingo"])
+
+        bingoProblem = ""
+        if data["bingo"]:
+            bingoName, similar = findBingoDrop(itemName, [str(name) for name in get_bingo_drop_names()])
+            if bingoName:
+                itemName = bingoName
+            else:
+                bingoProblem = f"{itemName} is not on the bingo list"
+
+        notes = [f"{recipient[1]} got it at {data['source']}"]
+        if unknown:
+            notes.append(f"Counted as nonclannies: {', '.join(unknown)}")
+        if bingoProblem:
+            notes.append(bingoProblem)
+        if data["note"]:
+            notes.append(data["note"])
+
+        dbId = insert_drop_into_submissions(userId=author.id, typeId=1, status=1,
+                                            participants=",".join(str(userId) for userId in matched),
+                                            value=value, imageUrl=screenshot.url,
+                                            submittedDate=datetime.datetime.now(), notes=itemName)
+        embed = greenDropsEmbed(title=f"**{titleName(author.display_name)}** drop submission - {dbId}",
+                                drop_name=itemName, drop_value=value, clannies=", ".join(matched.values())[:1024],
+                                nonClannies=len(unknown), extra_note=". ".join(notes)[:1024])
+        embed.color = discord.Color.blue()
+        if data["bingo"]:
+            # Same as /bingo_submit. The buttons look for this field.
+            embed.color = discord.Color.nitro_pink()
+            embed.add_field(name="Bingo", value="yup")
+        for userId in matched:
+            dropSubmit.insertIntoDropParticipants(dbId, userId)
+
+        text = f"{author.mention} check this and press the green button."
+        if unknown:
+            text += (" Is one of the nonclannies in the clan? Press Edit, add their Discord name "
+                     "and lower the nonclannies.")
+        if bingoProblem:
+            text += f"\n⚠️ {bingoProblem}. Press Edit and change the drop name to the one on the list"
+            text += f", maybe {' or '.join(f'`{name}`' for name in similar)}." if similar else "."
+            text += " Not a bingo drop? Press Delete and use `/submit`."
+        sent = await self.post(channel, text, embed, screenshot, dropSubmit.submissionButtons(author))
+
+        # The plugin's post gets deleted, so point to the copy in the bot's message
+        if sent.embeds and sent.embeds[0].image:
+            mycursor.execute("update sanity2.submissions set imageUrl = %s where Id = %s",
+                             (sent.embeds[0].image.url, dbId))
+            db.commit()
+        self.recentDrops.append((gameName.lower(), frozenset(matched), data["happenedAt"], dbId, sent.jump_url,
+                                 data["bingo"]))
+
+    def rejectSameDrop(self, itemName, matched, happenedAt, bingo):
+        now = datetime.datetime.now().timestamp()
+        self.recentDrops = [drop for drop in self.recentDrops if now - drop[2] < REMEMBER_SECONDS]
+        for item, team, earlier, dbId, link, wasBingo in self.recentDrops:
+            if item == itemName.lower() and team == frozenset(matched) and abs(earlier - happenedAt) < SAME_DROP_SECONDS \
+                    and dropSubmit.getDropStatus(dbId) not in (STATUS_DECLINED, STATUS_DELETED):
+                if bingo and not wasBingo:
+                    raise Rejected(f"This drop was already submitted, but not for bingo: {link} "
+                                   "If it counts for bingo, have that one deleted and use `/bingo_submit`.")
+                raise Rejected(f"A teammate already submitted this drop: {link}")
+
+    async def postPb(self, channel, data, members, author, screenshot):
+        matched, unknown = matchTeam(data["members"], members)
+        if unknown:
+            raise Rejected(f"Not linked to a clan member: `{', '.join(unknown)}`. If it's an alt, set it with "
+                           "`/changersn` or use `/pbsubmission`.")
+        scale = data["scale"]
+        if len(matched) != scale:
+            raise Rejected(f"It was a {scale}-man, but I count {len(matched)} members: `{', '.join(matched.values())}`.")
+
+        bossNames, bossIds = get_bosses()
+        if data["source"] not in bossNames:
+            raise Rejected(f"`{data['source']}` is not on the boss list.")
+        bossId = bossIds[bossNames.index(data["source"])]
+
+        memberIds = ",".join(str(userId) for userId in sorted(matched))
+        samePb = findSamePb(bossId, scale, data["time"], memberIds)
+        if samePb:
+            raise Rejected(f"This time was already submitted, as number {samePb}.")
+
+        submissionId = insert_Personal_Best(author.id, memberIds, bossId, 4, scale, data["time"],
+                                            datetime.datetime.now(), screenshot.url)
+        embed = embedVariable(f"{titleName(author.display_name)} pb submission - {submissionId}",
+                              discord.Colour.yellow(), ("Boss", data["source"]), ("Scale", scale),
+                              ("Time", data["time"]), ("Clannies", ", ".join(matched.values())[:1024]),
+                              ("Extra note", data["note"]))
+        await self.post(channel, f"{author.mention} check this and press the green button.", embed, screenshot,
+                        pbSubmit.submissionButtons(author))
+
+    async def post(self, channel, text, embed, screenshot, view):
+        embed.set_author(name=PLUGIN_LABEL)  # tells the reviewers where it came from
+        image = discord.File(BytesIO(await screenshot.read()), filename="image.png")
+        return await channel.send(content=text, embed=embed, file=image, view=view)
+
+
+def setup(bot):
+    bot.add_cog(PluginSubmit(bot))

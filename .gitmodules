@@ -1,0 +1,3 @@
+[submodule "sanity-submissions"]
+	path = sanity-submissions
+	url = https://github.com/homer2011/sanity-submissions.git

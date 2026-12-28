@@ -1,0 +1,41 @@
+# This repository is PUBLIC. Never commit keys, passwords or member data.
+
+# --- Secrets ---
+*.env
+.env
+.env.*
+*.pem
+*.key
+# Google service account key used by sheetupdater.py
+sanitydb-*.json
+
+# --- Member data ---
+/Discord bot/avatar_list.txt
+/Discord bot/file.txt
+/Discord bot/hello_file.txt
+/Discord bot/*.xlsx
+/Discord bot/screenshot.png
+/redesign-mockup/data.js
+/flaskappfolder/uploads/
+
+# --- Private notes ---
+/REDESIGN PLAN.md
+
+# --- Old copies (they contain old keys and passwords; git keeps history now) ---
+backup_*/
+/bingo-rebuild/old idk/assets_old_site/
+
+# --- Generated files ---
+node_modules/
+__pycache__/
+*.pyc
+venv/
+.venv/
+*.log
+/sanity-submissions v*.zip
+/Discord bot/chromedriver-linux64/
+
+# --- Editor and tool settings ---
+.idea/
+.vscode/
+.claude/
