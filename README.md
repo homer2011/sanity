@@ -17,7 +17,7 @@ To get the plugin as well, clone with `git clone --recurse-submodules`.
 
 Keys and passwords are read from two files that must never be committed.
 
-`Discord bot/botsetup.env`: `live_disc_api`, `test_disc_api`, `db_password`, `mysql_user`, `mysql_pw`, `db_connection_ip`, `backblaze_key_id`, `backblaze_key`, `x-api-key` (WiseOldMan, optional), `imgur_client_id` (optional)
+`Discord bot/botsetup.env`: `live_disc_api`, `test_disc_api`, `db_password`, `mysql_user`, `mysql_pw`, `db_connection_ip`, `backblaze_key_id`, `backblaze_key`, `WOM_API_KEY` (WiseOldMan, optional), `imgur_client_id` (optional)
 
 `flaskappfolder/flask.env`: `flaskuser`, `flaskpassword`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_REDIRECT_URI`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`, `COUNCIL_ROLE_IDS`, `SECRET_KEY`, `WOM_API_KEY` (optional)
 

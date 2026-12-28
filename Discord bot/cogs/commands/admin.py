@@ -13,7 +13,7 @@ from ..handlers.DatabaseHandler import add_boss, get_adminCommands_roles, testin
     add_channel, enableCompMode, update_user_points, turnListOfIds_into_names, updateUserId, get_all_users, \
     get_drop_names, \
     updateGracePeriod, insert_Point_Tracker, add_user_todb, mycursor, db, get_all_ranks, get_bosses, getUserData, \
-    get_channel, update_boss_url, get_user_points
+    get_channel, update_boss_url, get_user_points, BOT_HEADERS
 from ..handlers.diaryHandler import checkUserDiary
 from ..handlers.EmbedHandler import embedVariable
 from math import ceil
@@ -1144,7 +1144,8 @@ class Admin(commands.Cog):
 
         #get item list from wiki
         x = requests.get(
-            'https://oldschool.runescape.wiki/?title=Module:GEIDs/data.json&action=raw&ctype=application%2Fjson')
+            'https://oldschool.runescape.wiki/?title=Module:GEIDs/data.json&action=raw&ctype=application%2Fjson',
+            headers=BOT_HEADERS)
         data = x.json()
         wiki_items_list = [entry for entry in data]
 

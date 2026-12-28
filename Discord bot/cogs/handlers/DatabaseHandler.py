@@ -32,7 +32,8 @@ db_conection = os.getenv("db_connection_ip")
 db_password = os.getenv("db_password")  # password of the database user on this machine
 if not db_password:
     print("Warning: db_password is missing in botsetup.env, the database login will fail.")
-api_key_wom = (os.getenv("x-api-key") or "").strip()  # optional: WiseOldMan works without a key too, only slower
+api_key_wom = (os.getenv("WOM_API_KEY") or "").strip()  # optional: WiseOldMan works without a key too, only slower
+BOT_HEADERS = {"User-Agent": "SanityDiscordBot/1.0"}  # tells WiseOldMan and the OSRS Wiki who is asking
 
 def STARTup(test):  # setting
     if test == 1:  # if 2 = test

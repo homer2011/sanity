@@ -19,7 +19,7 @@ from ..handlers.DatabaseHandler import get_all_users, get_all_ranks, get_user_po
     getrsn, updatersn, getPointsBought, update_user_points_aprilfools, aprilFoolsCheck, \
     pageinatorGetPages, getPointsMonthly, getMemberAge, mycursor, getUserData, db, \
     turnListOfIds_into_names, get_user_points_april_fools, bingoModeCheck, get_all_active_users, fetchranksGracePeriod, \
-    get_channel, api_key_wom
+    get_channel, api_key_wom, BOT_HEADERS
 from ..handlers.EmbedHandler import descriptionOnlyEmbed, embedVariable
 from ..handlers.VCTracker import getUserListofVcUsers
 from ..handlers.DiscordElo import getEloSeasons
@@ -244,7 +244,8 @@ def getWomEhb(year:int, month:int):
     first_day, last_day = first_and_last_day(year,month)
 
     x = requests.get(
-        f'https://api.wiseoldman.net/v2/groups/230/gained?metric=ehb&startDate={first_day}&endDate={last_day}&limit=325')
+        f'https://api.wiseoldman.net/v2/groups/230/gained?metric=ehb&startDate={first_day}&endDate={last_day}&limit=325',
+        headers=BOT_HEADERS)
 
     totalEhb = 0
     top3 = 0
@@ -1692,9 +1693,7 @@ class User(commands.Cog):
         await ctx.defer()
 
 
-        headers = {
-            'sanity discord bot': 'sanity discord bot'
-        }
+        headers = dict(BOT_HEADERS)
         # WiseOldMan allows 20 requests a minute without a key (so this takes about 4 minutes) and 100 with one
         pace = 4
         if api_key_wom:
@@ -1730,7 +1729,7 @@ class User(commands.Cog):
             for wait in (60, 60, 0):
                 test2 = requests.get(url, headers=headers, timeout=20)
                 if test2.status_code == 403 and 'x-api-key' in headers:
-                    print("WiseOldMan refused the x-api-key from botsetup.env, going on without a key")
+                    print("WiseOldMan refused WOM_API_KEY from botsetup.env, going on without a key")
                     del headers['x-api-key']
                     pace = 4
                     test2 = requests.get(url, headers=headers, timeout=20)

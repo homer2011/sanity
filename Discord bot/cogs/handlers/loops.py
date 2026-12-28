@@ -16,7 +16,7 @@ from cogs.handlers.diaryHandler import checkUserDiary
 from cogs.handlers.DatabaseHandler import get_all_ranks, get_all_users, updateUserRank, mycursor, getUserData, db, \
     insert_Point_Tracker, db_user, updatersn, \
     getUserData, get_all_active_users, get_channel, insert_audit_Logs, fetchranksGracePeriod, update_user_points, \
-    insert_Point_Tracker, turnListOfIds_into_names, add_user_todb, bingoModeCheck, get_all_inactive_users
+    insert_Point_Tracker, turnListOfIds_into_names, add_user_todb, bingoModeCheck, get_all_inactive_users, BOT_HEADERS
 from cogs.handlers.EmbedHandler import embedVariable
 from cogs.util.CoreUtil import get_diary_difficulty, keep_running
 import requests
@@ -249,7 +249,7 @@ def latestNameChangeIdWom():
     return latestnameChangeId
 
 def latestNameChanges(groupId):
-    x = requests.get(f'https://api.wiseoldman.net/v2/groups/{groupId}/name-changes?limit=50' ) #?limit=5 removed
+    x = requests.get(f'https://api.wiseoldman.net/v2/groups/{groupId}/name-changes?limit=50', headers=BOT_HEADERS) #?limit=5 removed
     return x.json()
 
 def isLateNameChange(entry):
@@ -277,7 +277,7 @@ def checkIfRSNinDB(rsn : str):
         return None
 
 def getEventWinners(groupId):
-    x = requests.get(f'https://api.wiseoldman.net/v2/groups/{groupId}/name-changes?limit=50' ) #?limit=5 removed
+    x = requests.get(f'https://api.wiseoldman.net/v2/groups/{groupId}/name-changes?limit=50', headers=BOT_HEADERS) #?limit=5 removed
     return x.json()
 
 
@@ -860,7 +860,7 @@ async def updateUserStatsTable():
         api_params = {"metric": metric, "period": period, "limit": 400}
         api_data = None
         try:
-            response = requests.get(BASE_URL, params=api_params)
+            response = requests.get(BASE_URL, params=api_params, headers=BOT_HEADERS)
             response.raise_for_status()
             api_data = response.json()
             print(f"Successfully fetched data from API for metric '{metric}'.")
