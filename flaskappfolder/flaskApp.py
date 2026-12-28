@@ -127,7 +127,7 @@ _wom_pace = {"next": 0}
 
 
 def _wom_get(url, timeout=30):
-    headers = {'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0 (compatible; SanityBingo/1.0)'}
+    headers = {'Content-Type': 'application/json', 'User-Agent': 'SanityBingo/1.0'}
     key = _wom_key["key"]
     if not key:
         return requests.get(url, headers=headers, timeout=timeout)
