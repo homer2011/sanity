@@ -20,13 +20,14 @@ export function normName(x) {
     .trim()
 }
 
-// The picture of a drop, or the Discord message with it once the picture's link has
-// expired. Links to pictures on Discord work for 24 hours, and "ex" is when they stop.
+// The picture of a drop, or null when it doesn't work (then the page shows the drop's number).
+// Links to pictures on Discord work for 24 hours, and "ex" is when they stop.
 export function proofLink(drop, now = Date.now()) {
-  const { imageUrl, messageUrl } = drop
+  const { imageUrl } = drop
+  if (!/^https?:\/\//.test(imageUrl || '') || /discord\.com\/channels/.test(imageUrl)) return null
   const onDiscord = /^https:\/\/(cdn|media)\.discordapp\.(com|net)\//.test(imageUrl || '')
   const expires = parseInt((imageUrl || '').match(/[?&]ex=([0-9a-f]+)/i)?.[1] || '0', 16) * 1000
-  return (onDiscord && expires <= now ? messageUrl : imageUrl) || messageUrl || imageUrl
+  return onDiscord && expires <= now ? null : imageUrl
 }
 
 // Split a comma-separated string into a unique trimmed array (original `kr`).

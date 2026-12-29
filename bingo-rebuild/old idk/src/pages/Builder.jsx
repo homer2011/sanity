@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useEvent } from '../context/EventContext.jsx'
 import {
   LOGIN_URL,
@@ -284,7 +285,7 @@ function BoardTab({ selectedEventId, events, refreshEvents }) {
         getBoardSettings(eventId),
         getBossImages(),
         getBossEhb(eventId),
-        getBossItems(),
+        getBossItems(eventId),
       ])
       const names = new Set()
       images.forEach((i) => i.bossName && names.add(i.bossName))
@@ -1096,6 +1097,10 @@ function TeamsTab({ selectedEventId }) {
       <Banner type="error" text={err} />
       <Banner type="success" text={msg} />
 
+      <p className="text-sm text-slate-300">
+        Teams made in the <Link to="/draft" className="text-sn-cyan font-semibold hover:underline">draft</Link> show up here by themselves.
+      </p>
+
       <div className="sn-card p-4 space-y-2">
         <h2 className="sn-card-title">Import Teams</h2>
         <p className="text-xs text-slate-400">
@@ -1330,27 +1335,52 @@ function ItemsTab({ selectedEventId }) {
   const [mappingText, setMappingText] = useState('')
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
+  // Which bingo the texts belong to. Saving waits for it, so one bingo's list
+  // can never end up in another one while switching.
+  const [loadedFor, setLoadedFor] = useState(null)
+  const ready = loadedFor != null && loadedFor === selectedEventId
 
   useEffect(() => {
+    let active = true
+    setLoadedFor(null)
+    setItemsText('')
+    setEhbText('')
+    setMsg('')
+    setErr('')
     ;(async () => {
       try {
         const [items, ehb, dropNames, mapping] = await Promise.all([
-          getBossItems(),
+          getBossItems(selectedEventId),
           getBossEhb(selectedEventId),
           getDropNames(),
           getBossMapping(),
         ])
+        if (!active) return
         setItemsText(
           items.map((i) => `${i.bossName}, ${i.item}, ${i.itemPoints}, ${i.droprate}, ${i.hoursToGetDrop}`).join('\n'),
         )
         setEhbText(ehb.map((e) => `${e.boss}, ${e.ehb}`).join('\n'))
         setDropNamesText(dropNames.map((d) => `${d.name}, ${d.value}`).join('\n'))
         setMappingText(mapping.map((m) => `${m.wom_metric}, ${m.boss_name}`).join('\n'))
+        setLoadedFor(selectedEventId)
       } catch (e) {
-        setErr(e.message || String(e))
+        if (active) setErr(e.message || String(e))
       }
     })()
+    return () => {
+      active = false
+    }
   }, [selectedEventId])
+
+  async function save(action) {
+    setMsg('')
+    setErr('')
+    try {
+      await action()
+    } catch (e) {
+      setErr(e.message || String(e))
+    }
+  }
 
   function parseItems() {
     return itemsText
@@ -1377,22 +1407,24 @@ function ItemsTab({ selectedEventId }) {
       <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-4 gap-6">
         <TextAreaCard
           title="Item Point Values"
-          hint="bossName, item, itemPoints, droprate, hoursToGetDrop"
+          hint="Only for the bingo selected at the top. bossName, item, itemPoints, droprate, hoursToGetDrop"
           value={itemsText}
           onChange={setItemsText}
           buttonLabel="Save Items"
-          onSave={async () => {
-            const r = await massUpdateItems(parseItems())
+          disabled={!ready}
+          onSave={() => save(async () => {
+            const r = await massUpdateItems(selectedEventId, parseItems())
             setMsg(r.message || 'Saved')
-          }}
+          })}
         />
         <TextAreaCard
           title="Boss EHB Rates"
-          hint="boss, ehb"
+          hint="Only for the bingo selected at the top. boss, ehb"
           value={ehbText}
           onChange={setEhbText}
           buttonLabel="Save EHB"
-          onSave={async () => {
+          disabled={!ready}
+          onSave={() => save(async () => {
             const list = ehbText
               .split('\n')
               .map((l) => l.trim())
@@ -1403,7 +1435,7 @@ function ItemsTab({ selectedEventId }) {
               })
             const r = await massUpdateEhb(selectedEventId, list)
             setMsg(r.message || 'Saved')
-          }}
+          })}
         />
         <TextAreaCard
           title="Drop Names (Discord)"
@@ -1411,7 +1443,7 @@ function ItemsTab({ selectedEventId }) {
           value={dropNamesText}
           onChange={setDropNamesText}
           buttonLabel="Save"
-          onSave={async () => {
+          onSave={() => save(async () => {
             const list = dropNamesText
               .split('\n')
               .map((l) => l.trim())
@@ -1422,7 +1454,7 @@ function ItemsTab({ selectedEventId }) {
               })
             const r = await massUpdateDropNames(list)
             setMsg(r.message || 'Saved')
-          }}
+          })}
           extraButton={{
             label: 'Sync from Tiles',
             onClick: async () => {
@@ -1437,7 +1469,7 @@ function ItemsTab({ selectedEventId }) {
           value={mappingText}
           onChange={setMappingText}
           buttonLabel="Save Mapping"
-          onSave={async () => {
+          onSave={() => save(async () => {
             const list = mappingText
               .split('\n')
               .map((l) => l.trim())
@@ -1448,14 +1480,14 @@ function ItemsTab({ selectedEventId }) {
               })
             const r = await saveBossMapping(list)
             setMsg(r.message || 'Saved')
-          }}
+          })}
         />
       </div>
     </div>
   )
 }
 
-function TextAreaCard({ title, hint, value, onChange, buttonLabel, onSave, extraButton }) {
+function TextAreaCard({ title, hint, value, onChange, buttonLabel, onSave, extraButton, disabled = false }) {
   return (
     <div className="sn-card p-4 flex flex-col">
       <h2 className="sn-section-title mb-3">{title}</h2>
@@ -1463,12 +1495,14 @@ function TextAreaCard({ title, hint, value, onChange, buttonLabel, onSave, extra
       <textarea
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        disabled={disabled}
         className="w-full h-80 p-3 font-mono text-sm resize-y sn-field text-white"
       />
       <div className="flex gap-2 mt-3">
         <button
           onClick={onSave}
-          className="px-3 py-2 sn-btn sn-btn-emerald text-sm"
+          disabled={disabled}
+          className="px-3 py-2 sn-btn sn-btn-emerald text-sm disabled:opacity-50"
         >
           {buttonLabel}
         </button>
@@ -1618,7 +1652,7 @@ function LevelApprovals({ eventId }) {
         getTeamMembers(eventId),
         getTeams(eventId),
         getDrops(eventId),
-        getBossItems(),
+        getBossItems(eventId),
       ])
       setData({ meta, board, tileItems, members, teams, drops, bossItems })
     } catch (e) {

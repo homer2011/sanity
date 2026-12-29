@@ -70,6 +70,15 @@ export const uploadTeamImage = (teamId, file) => {
   })
 }
 
+// --- Draft ---
+export const getDraft = (eventId) => get(`/bingo/draft?event_id=${eventId}`)
+export const importSignups = (data) => post('/bingo/draft/import', data)
+export const saveSignup = (data) => post('/bingo/draft/signup', data)
+export const removeSignup = (data) => post('/bingo/draft/remove_signup', data)
+export const moveDraftPlayer = (data) => post('/bingo/draft/move', data)
+export const setDraftCaptain = (data) => post('/bingo/draft/captain', data)
+export const setDraftPublic = (data) => post('/bingo/draft/public', data)
+
 // --- Drops ---
 export const getDrops = (eventId) =>
   get(`/bingo/drops${eventId ? `?event_id=${eventId}` : ''}`)
@@ -103,10 +112,13 @@ export const getKcSnapshots = (eventId) =>
   get(`/bingo/kc_snapshots${eventId ? `?event_id=${eventId}` : ''}`)
 
 // --- Builder / Config ---
-export const getBossItems = () => get('/bingo/bossitems')
+// Every bingo has its own item points. Without an id: the list new bingos start with.
+export const getBossItems = (eventId) =>
+  get(`/bingo/bossitems${eventId ? `?event_id=${eventId}` : ''}`)
 export const updateBossItem = (data) => post('/bingo/update_boss_item', data)
 export const deleteBossItem = (data) => post('/bingo/delete_boss_item', data)
-export const massUpdateItems = (data) => post('/bingo/mass_update_items', data)
+export const massUpdateItems = (eventId, data) =>
+  post(`/bingo/mass_update_items?event_id=${eventId}`, data)
 export const getTileItems = (eventId) =>
   get(`/bingo/tileitems${eventId ? `?event_id=${eventId}` : ''}`)
 export const getBossImages = () => get('/bingo/boss_images')
@@ -118,6 +130,8 @@ export const womTroubleshoot = (eventId) =>
   get(`/bingo/wom_troubleshoot${eventId ? `?event_id=${eventId}` : ''}`)
 
 // --- Users ---
+export const getUsers = () => get('/users')
+export const getAvatars = () => get('/discordProfileUrl')
 export const getUsersList = () => get('/users/list')
 export const getUsersRsns = () => get('/bingo/users_rsns')
 

@@ -1,3 +1,4 @@
+import gzip
 import os
 import re
 import time
@@ -1339,6 +1340,8 @@ def update_admin_drop_value(item_id):
     try:
         connection = mysql.connector.connect(**BINGO_DB_CONFIG)
         cursor = connection.cursor()
+        _ensure_event_items(connection)
+        _keep_event_items(cursor)
         query = "UPDATE bingo_boss_items SET bossName=%s, item=%s, itemPoints=%s, droprate=%s, hoursToGetDrop=%s WHERE id=%s"
         cursor.execute(query, (
         data['bossName'], data['item'], data['itemPoints'], data['droprate'], data.get('hoursToGetDrop'), item_id))
@@ -3429,8 +3432,8 @@ def _load_plugin_bingo(event_id):
                     FROM bingo_tiles t LEFT JOIN bingo_bossImages i ON i.bossName = t.task_name
                     WHERE t.board_id = %s ORDER BY t.position""", saved.get('id')),
             rows("SELECT tileId, dropName FROM bingo_tile_items WHERE eventId = %s", event_id),
-            {_bingo_item(r['item']): float(r['itemPoints'] or 0) for r in rows(
-                "SELECT item, itemPoints FROM bingo_boss_items ORDER BY bossName, item") if r['item']},
+            {_bingo_item(r['item']): float(r['itemPoints'] or 0)
+             for r in _get_event_items(connection, event_id) if r['item']},
             rows("SELECT id, name FROM bingo_teams WHERE event_id = %s", event_id),
             rows("""SELECT m.team_id, u.displayName, u.mainRSN, u.altRSN, u.alt2RSN, m.rsn
                     FROM bingo_team_members m
@@ -3732,6 +3735,61 @@ def get_auditlog_optimized():
     finally:
         if connection and connection.is_connected():
             cursor.close()
+            connection.close()
+
+
+# Counting the messages of a long time takes a moment, so an answer is kept for five minutes
+_message_counts = {}
+_first_message = {"day": None, "at": 0}
+
+
+def _parse_day(value):
+    """A date from an address like ?from=2026-12-01, or None when it is not one."""
+    try:
+        return datetime.datetime.strptime(value or '', '%Y-%m-%d').date()
+    except ValueError:
+        return None
+
+
+@app.route('/api/discordmsgs', methods=['GET'])
+def get_discord_msgs_between():
+    """Messages per member from ?from= up to and including ?to= (YYYY-MM-DD). Without
+    to it is one day. "first" is the day of the oldest saved message."""
+    first_day = _parse_day(request.args.get('from'))
+    last_day = _parse_day(request.args.get('to')) if request.args.get('to') else first_day
+    if not first_day or not last_day or first_day > last_day or last_day.year > 9000:
+        return jsonify({"error": "Use from and to as YYYY-MM-DD, with from first"}), 400
+
+    known = _message_counts.get((first_day, last_day))
+    if known and time.time() - known[0] < 300:
+        return jsonify(known[1])
+    connection = None
+    try:
+        connection = mysql.connector.connect(**DB_CONFIG)
+        cursor = connection.cursor(dictionary=True)
+        cursor.execute("""
+            SELECT COUNT(*) AS messageCount, u.displayName
+            FROM sanity2.loggedmsgs l
+            JOIN sanity2.users u ON u.userId = l.authorID
+            WHERE l.datetimeMSG >= %s AND l.datetimeMSG < %s
+            GROUP BY u.displayName
+            ORDER BY messageCount DESC, u.displayName
+        """, (first_day, last_day + timedelta(days=1)))
+        members = cursor.fetchall()
+        if time.time() - _first_message["at"] > 86400:
+            cursor.execute("SELECT DATE_FORMAT(MIN(datetimeMSG), '%Y-%m-%d') AS day FROM sanity2.loggedmsgs")
+            _first_message.update(day=cursor.fetchall()[0]['day'], at=time.time())
+        answer = {"from": first_day.isoformat(), "to": last_day.isoformat(), "first": _first_message["day"],
+                  "members": members}
+        if len(_message_counts) > 200:
+            _message_counts.clear()
+        _message_counts[(first_day, last_day)] = (time.time(), answer)
+        return jsonify(answer)
+    except mysql.connector.Error as err:
+        print(f"Error counting messages: {err}")
+        return jsonify({"error": "The messages can not be counted"}), 500
+    finally:
+        if connection and connection.is_connected():
             connection.close()
 
 
@@ -4690,6 +4748,242 @@ def get_bingo_overview():
             connection.close()
 
 
+# --- RUNEPROFILE ---
+# Copies of what RuneProfile knows about the members' accounts: the whole profile with
+# the collection log, their drops and their character. The website asks here instead of
+# asking RuneProfile, so many visitors cost no more than one. A copy is renewed when
+# somebody looks at the account and it is older than RUNEPROFILE_KEEP. An account that
+# is not on RuneProfile is remembered for the same time, so new users show up soon.
+# RUNEPROFILE_API_KEY in flask.env is optional: 30 requests a minute without, 120 with.
+RUNEPROFILE_API = "https://api.runeprofile.com/v1"
+RUNEPROFILE_DROPS = "valuable_drop,new_item_obtained,pet_obtained"
+RUNEPROFILE_KEEP = 10 * 60
+RUNEPROFILE_CLAIM = 30  # seconds one worker has to renew a copy before another may try
+RUNEPROFILE_RETRY = 60  # wait after RuneProfile gave no answer
+RUNEPROFILE_MODEL_KEEP = 60 * 60  # players upload their character with a button of its own
+RUNEPROFILE_MAX_DROPS = 500
+RUNEPROFILE_PETS = '@pets'  # stored between the accounts; no account can have this name
+_runeprofile = {"key": (os.getenv('RUNEPROFILE_API_KEY') or '').strip(), "pause": 0, "table": False,
+                "names": {}, "names_at": 0}
+
+
+class RuneProfileDown(Exception):
+    pass
+
+
+def _runeprofile_get(path):
+    """The answer of RuneProfile, or None when it does not know the account."""
+    if time.time() < _runeprofile["pause"]:
+        raise RuneProfileDown("waiting for the request limit")
+    headers = {'User-Agent': 'SanityBingo/1.0'}
+    key = _runeprofile["key"]
+    try:
+        resp = requests.get(RUNEPROFILE_API + path, timeout=8, headers={**headers, 'X-API-Key': key} if key else headers)
+        if key and resp.status_code in (401, 403):
+            resp = requests.get(RUNEPROFILE_API + path, timeout=8, headers=headers)
+            if resp.status_code not in (401, 403):  # so it was the key: don't use it again until the next restart
+                print("RuneProfile refused RUNEPROFILE_API_KEY from flask.env, going on without a key")
+                _runeprofile["key"] = ''
+    except requests.RequestException as err:
+        raise RuneProfileDown(type(err).__name__)
+    if resp.status_code == 404:
+        return None
+    if resp.status_code == 429:
+        wait = resp.headers.get('Retry-After', '')
+        _runeprofile["pause"] = time.time() + (min(int(wait), 300) if wait.isdigit() else 60)
+    if resp.status_code != 200:
+        raise RuneProfileDown(f"status {resp.status_code}")
+    return resp
+
+
+def _runeprofile_json(path):
+    resp = _runeprofile_get(path)
+    if resp is None:
+        return None
+    try:
+        return resp.json()
+    except ValueError:
+        raise RuneProfileDown("no JSON")
+
+
+def _runeprofile_connect():
+    connection = mysql.connector.connect(**DB_CONFIG)
+    connection.autocommit = True
+    if not _runeprofile["table"]:
+        cursor = connection.cursor()
+        cursor.execute("SHOW TABLES LIKE 'runeprofile_copies'")
+        if not cursor.fetchall():
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS runeprofile_copies (
+                    rsn VARCHAR(50) NOT NULL PRIMARY KEY,
+                    found TINYINT NULL,
+                    next_check BIGINT NOT NULL DEFAULT 0,
+                    profile MEDIUMBLOB NULL,
+                    synced_at VARCHAR(40) NULL,
+                    model MEDIUMBLOB NULL,
+                    model_for VARCHAR(40) NULL,
+                    model_at BIGINT NOT NULL DEFAULT 0
+                ) DEFAULT CHARSET=utf8mb4
+            """)
+        cursor.close()
+        _runeprofile["table"] = True
+    return connection
+
+
+def _runeprofile_account(cursor, rsn):
+    """The account as it is written in the member list, or None. Only members' accounts are
+    copied, so nobody can fill the database with others."""
+    name = _norm_name(rsn)
+    if name not in _runeprofile["names"] and time.time() - _runeprofile["names_at"] > 10:
+        cursor.execute("SELECT mainRSN, altRSN, alt2RSN FROM users")
+        names = {}
+        for row in cursor.fetchall():
+            for value in row.values():
+                if value and value.strip():
+                    names[_norm_name(value)] = value.strip()
+        _runeprofile["names"], _runeprofile["names_at"] = names, time.time()
+    return _runeprofile["names"].get(name)
+
+
+def _runeprofile_pack(data):
+    return gzip.compress(json.dumps(data, separators=(',', ':')).encode('utf-8'), 6)
+
+
+def _runeprofile_unpack(blob):
+    return json.loads(gzip.decompress(bytes(blob)).decode('utf-8')) if blob else {}
+
+
+def _runeprofile_renew(cursor, key, account, old):
+    """Gets a new copy and saves it."""
+    now = int(time.time())
+    if key == RUNEPROFILE_PETS:
+        feed = _runeprofile_json("/clans/Sanity/activities?limit=50&activityTypes=pet_obtained")
+        cursor.execute("UPDATE runeprofile_copies SET found = 1, profile = %s, next_check = %s WHERE rsn = %s",
+                       (_runeprofile_pack({"activities": (feed or {}).get('activities') or []}), now + RUNEPROFILE_KEEP, key))
+        return
+    path = "/accounts/" + requests.utils.quote(account, safe='')
+    full = _runeprofile_json(path + "/full")
+    if full is None:
+        # Never there, renamed, or deleted by the player: then the copy goes too
+        cursor.execute("""UPDATE runeprofile_copies SET found = 0, profile = NULL, synced_at = NULL, model = NULL,
+                          model_for = NULL, model_at = 0, next_check = %s WHERE rsn = %s""", (now + RUNEPROFILE_KEEP, key))
+        return
+
+    # RuneProfile gives the newest 50 drops. Older ones stay in the copy. Players can remove
+    # drops, so for the time the answer covers only the answer counts.
+    drops = _runeprofile_unpack(old['profile']).get('activities') or []
+    try:
+        feed = _runeprofile_json(f"{path}/activities?limit=50&activityTypes={RUNEPROFILE_DROPS}") or {}
+        new = feed.get('activities') or []
+        first = min((d.get('createdAt') or '' for d in new), default='') if feed.get('hasMore') else ''
+        drops = (new + [d for d in drops if (d.get('createdAt') or '') < first])[:RUNEPROFILE_MAX_DROPS]
+    except RuneProfileDown as err:
+        print(f"RuneProfile gave no drops for {account}: {err}")
+    # The character is the biggest part, so it is not asked every time
+    synced = str(full.get('updatedAt') or '')[:40]
+    model, model_for, model_at = old['model'], old['model_for'], old['model_at']
+    if model_for != synced or now - model_at > RUNEPROFILE_MODEL_KEEP:
+        try:
+            answer = _runeprofile_get(path + "/model")
+            model = gzip.compress(answer.content, 6) if answer is not None else None
+            model_for, model_at = synced, now
+        except RuneProfileDown as err:
+            print(f"RuneProfile gave no character for {account}: {err}")
+    # All at once, so nobody waiting for the first copy gets half of it
+    cursor.execute("""UPDATE runeprofile_copies SET found = 1, profile = %s, synced_at = %s, model = %s, model_for = %s,
+                      model_at = %s, next_check = %s WHERE rsn = %s""",
+                   (_runeprofile_pack({"full": full, "activities": drops, "copiedAt": now}), synced, model, model_for,
+                    model_at, now + RUNEPROFILE_KEEP, key))
+
+
+def _runeprofile_copy(cursor, key, account=None):
+    """The stored row, renewed first when it is too old. Only one visitor at a time renews;
+    the others get the old copy, or wait a moment when there is none yet."""
+    for attempt in range(20):
+        cursor.execute("SELECT * FROM runeprofile_copies WHERE rsn = %s", (key,))
+        rows = cursor.fetchall()
+        if not rows:
+            cursor.execute("INSERT IGNORE INTO runeprofile_copies (rsn) VALUES (%s)", (key,))
+            continue
+        row = rows[0]
+        now = int(time.time())
+        if row['next_check'] <= now:
+            cursor.execute("UPDATE runeprofile_copies SET next_check = %s WHERE rsn = %s AND next_check = %s",
+                           (now + RUNEPROFILE_CLAIM, key, row['next_check']))
+            if cursor.rowcount:
+                try:
+                    _runeprofile_renew(cursor, key, account, row)
+                except RuneProfileDown as err:
+                    print(f"RuneProfile gave no answer for {account or key}: {err}")
+                    cursor.execute("UPDATE runeprofile_copies SET next_check = %s WHERE rsn = %s",
+                                   (int(time.time()) + RUNEPROFILE_RETRY, key))
+                cursor.execute("SELECT * FROM runeprofile_copies WHERE rsn = %s", (key,))
+                row = cursor.fetchall()[0]
+                return row if row['found'] is not None else None
+        if row['found'] is not None:
+            return row
+        if row['next_check'] > now + RUNEPROFILE_CLAIM:
+            return None  # it failed a moment ago
+        time.sleep(0.4)
+    return None
+
+
+def _runeprofile_send(blob, mimetype):
+    """The copies are stored compressed, and every browser can take them like that."""
+    blob = bytes(blob)
+    zipped = 'gzip' in request.headers.get('Accept-Encoding', '')
+    resp = app.response_class(blob if zipped else gzip.decompress(blob), mimetype=mimetype)
+    if zipped:
+        resp.headers['Content-Encoding'] = 'gzip'
+    resp.headers['Vary'] = 'Accept-Encoding'
+    resp.headers['Cache-Control'] = 'public, max-age=60'
+    return resp
+
+
+def _runeprofile_answer(key, part='profile', rsn=None):
+    connection = None
+    try:
+        connection = _runeprofile_connect()
+        cursor = connection.cursor(dictionary=True)
+        account = None
+        if rsn is not None:
+            account = _runeprofile_account(cursor, rsn)
+            if not account:
+                return jsonify({"error": "Not an account of a member"}), 404
+        row = _runeprofile_copy(cursor, key, account)
+        if row is None:
+            return jsonify({"error": "RuneProfile gives no answer right now"}), 503
+        if part == 'model':
+            return _runeprofile_send(row['model'], 'application/octet-stream') if row['model'] else ('', 204)
+        if not row['found']:
+            return jsonify({"full": None, "activities": []})
+        return _runeprofile_send(row['profile'], 'application/json')
+    except mysql.connector.Error as err:
+        print(f"Error reading the RuneProfile copies: {err}")
+        return jsonify({"error": "The copies can not be read"}), 500
+    finally:
+        if connection and connection.is_connected():
+            connection.close()
+
+
+@app.route('/api/runeprofile/account/<rsn>', methods=['GET'])
+def get_runeprofile_account(rsn):
+    """{full, activities, copiedAt} of a member's account. full is null when it is not on RuneProfile."""
+    return _runeprofile_answer(_norm_name(rsn)[:50], rsn=rsn)
+
+
+@app.route('/api/runeprofile/account/<rsn>/model', methods=['GET'])
+def get_runeprofile_model(rsn):
+    """The 3D file of the character, or an empty answer (204) when there is none."""
+    return _runeprofile_answer(_norm_name(rsn)[:50], part='model', rsn=rsn)
+
+
+@app.route('/api/runeprofile/pets', methods=['GET'])
+def get_runeprofile_pets():
+    """The newest pets in the clan, for the front page."""
+    return _runeprofile_answer(RUNEPROFILE_PETS)
+
+
 # --- NEW BINGO BUILDER & MANAGEMENT API ENDPOINTS ---
 
 @app.route('/api/bingo/events', methods=['GET'])
@@ -5024,19 +5318,97 @@ def get_users_ranks():
             connection.close()
 
 
+# --- ITEM POINTS PER BINGO ---
+# Every bingo has its own item points in bingo_event_items, so new values for the
+# next bingo never change the score of an older one. bingo_boss_items is the
+# standard list: a new bingo uses it until its own list is saved in the Builder.
+def _ensure_event_items(connection):
+    """Creates bingo_event_items the first time and gives every bingo a copy of the standard list."""
+    cursor = connection.cursor()
+    try:
+        cursor.execute("SHOW TABLES LIKE 'bingo_event_items'")
+        if cursor.fetchall():
+            return
+        # Only one worker may do this
+        cursor.execute("SELECT GET_LOCK('bingo_event_items', 15)")
+        cursor.fetchall()
+        connection.commit()  # look again with fresh eyes: another worker may just have made it
+        try:
+            cursor.execute("SHOW TABLES LIKE 'bingo_event_items'")
+            if cursor.fetchall():
+                return
+            # Built under another name, so nobody can read a half-filled list
+            cursor.execute("DROP TABLE IF EXISTS bingo_event_items_new")
+            cursor.execute("""
+                CREATE TABLE bingo_event_items_new (
+                    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    event_id INT NOT NULL,
+                    INDEX idx_event (event_id)
+                )
+                SELECT e.id AS event_id, i.bossName, i.item, i.itemPoints, i.droprate, i.hoursToGetDrop
+                FROM bingo_events e CROSS JOIN bingo_boss_items i
+                ORDER BY e.id, i.id
+            """)
+            # Summer Bingo 2026 (event 5) was played with 6 points for an Echo Crystal
+            cursor.execute("UPDATE bingo_event_items_new SET itemPoints = 6 WHERE event_id = 5 AND item = 'Echo Crystal'")
+            connection.commit()
+            cursor.execute("RENAME TABLE bingo_event_items_new TO bingo_event_items")
+        finally:
+            cursor.execute("SELECT RELEASE_LOCK('bingo_event_items')")
+            cursor.fetchall()
+    finally:
+        cursor.close()
+        # MySQL refuses to read a table that is newer than the running transaction
+        connection.commit()
+
+
+def _keep_event_items(cursor):
+    """Call this before the standard list changes: bingos that still use it get their own copy."""
+    cursor.execute("""
+        INSERT INTO bingo_event_items (event_id, bossName, item, itemPoints, droprate, hoursToGetDrop)
+        SELECT e.id, i.bossName, i.item, i.itemPoints, i.droprate, i.hoursToGetDrop
+        FROM bingo_events e CROSS JOIN bingo_boss_items i
+        WHERE e.id NOT IN (SELECT event_id FROM (SELECT DISTINCT event_id FROM bingo_event_items) own)
+        ORDER BY e.id, i.id
+    """)
+
+
+def _get_event_items(connection, event_id=None):
+    """The item list of a bingo, or the standard list when it has none (or without an id)."""
+    items = []
+    if event_id:
+        try:
+            _ensure_event_items(connection)
+        except mysql.connector.Error as err:
+            # Not allowed to make the table: show the standard list instead of nothing
+            print(f"bingo_event_items is missing, run items_per_bingo.sql: {err}")
+            event_id = None
+    cursor = connection.cursor(dictionary=True)
+    try:
+        columns = "bossName, droprate, hoursToGetDrop, id, item, itemPoints"
+        if event_id:
+            cursor.execute(f"SELECT {columns} FROM bingo_event_items WHERE event_id = %s ORDER BY bossName, item, id", (event_id,))
+            items = cursor.fetchall()
+        if not items:
+            cursor.execute(f"SELECT {columns} FROM bingo_boss_items ORDER BY bossName, item")
+            items = cursor.fetchall()
+        return items
+    finally:
+        cursor.close()
+
+
 @app.route('/api/bingo/bossitems', methods=['GET'])
 def get_boss_items():
     """
-    Fetches all boss items with their point values and drop rates.
+    Fetches the boss items with their point values and drop rates.
+    Use ?event_id= for the values of that bingo.
     """
     connection = None
+    cursor = None
     try:
         connection = mysql.connector.connect(**BINGO_DB_CONFIG)
-        cursor = connection.cursor(dictionary=True)
-        query = "SELECT bossName, droprate, hoursToGetDrop, id, item, itemPoints FROM bingo_boss_items ORDER BY bossName, item;"
-        cursor.execute(query)
-        items = cursor.fetchall()
-        return jsonify(items)
+        cursor = connection.cursor()
+        return jsonify(_get_event_items(connection, request.args.get('event_id', type=int)))
     except mysql.connector.Error as err:
         return jsonify({"error": f"Database query failed: {err}"}), 500
     finally:
@@ -5548,6 +5920,8 @@ def update_boss_item():
     try:
         connection = mysql.connector.connect(**BINGO_DB_CONFIG)
         cursor = connection.cursor()
+        _ensure_event_items(connection)
+        _keep_event_items(cursor)
 
         if data.get('id'):
             # Update existing
@@ -5582,6 +5956,8 @@ def delete_boss_item():
     try:
         connection = mysql.connector.connect(**BINGO_DB_CONFIG)
         cursor = connection.cursor()
+        _ensure_event_items(connection)
+        _keep_event_items(cursor)
         cursor.execute("DELETE FROM bingo_boss_items WHERE id = %s", (data['id'],))
         connection.commit()
         return jsonify({"message": "Boss item deleted successfully"}), 200
@@ -5674,7 +6050,7 @@ def get_users_rsns():
     try:
         connection = mysql.connector.connect(**DB_CONFIG)
         cursor = connection.cursor(dictionary=True)
-        cursor.execute("SELECT displayName, mainRSN, altRSN, alt2RSN FROM sanity2.users ORDER BY displayName;")
+        cursor.execute("SELECT CAST(userId AS CHAR) AS userId, displayName, mainRSN, altRSN, alt2RSN FROM sanity2.users ORDER BY displayName;")
         return jsonify(cursor.fetchall())
     except mysql.connector.Error as err:
         return jsonify({"error": str(err)}), 500
@@ -5765,13 +6141,13 @@ def add_team():
 
         # Add captain and co-captain as team members
         cursor.execute(
-            "INSERT INTO bingo_team_members (team_id, user_id, bingo_id) VALUES (%s, %s, %s)",
-            (team_id, data['captain_userid'], data['event_id'])
+            "INSERT INTO bingo_team_members (team_id, user_id, bingo_id, rsn) VALUES (%s, %s, %s, %s)",
+            (team_id, data['captain_userid'], data['event_id'], data.get('captain_rsn') or None)
         )
         if data.get('cocaptain_userid'):
             cursor.execute(
-                "INSERT INTO bingo_team_members (team_id, user_id, bingo_id) VALUES (%s, %s, %s)",
-                (team_id, data['cocaptain_userid'], data['event_id'])
+                "INSERT INTO bingo_team_members (team_id, user_id, bingo_id, rsn) VALUES (%s, %s, %s, %s)",
+                (team_id, data['cocaptain_userid'], data['event_id'], data.get('cocaptain_rsn') or None)
             )
 
         connection.commit()
@@ -6095,27 +6471,429 @@ def update_member_rsn():
             connection.close()
 
 
+# --- DRAFT ---
+# The signups of a bingo (pasted from the signup sheet) and who picked them. There
+# is no second list of teams: a pick goes straight into bingo_team_members, so the
+# draft and the Builder always show the same teams, also after the draft.
+_draft_tables_ready = False
+_draft_access = {}
+
+
+def _ensure_draft_tables(cursor):
+    global _draft_tables_ready
+    if _draft_tables_ready:
+        return
+    cursor.execute("SHOW TABLES LIKE 'bingo_drafts'")
+    if not cursor.fetchall():
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS bingo_signups (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                event_id INT NOT NULL,
+                name VARCHAR(100) NOT NULL,
+                user_id BIGINT NULL,
+                rsn VARCHAR(50) NULL,
+                sheet_rsn VARCHAR(50) NULL,
+                hours VARCHAR(50) NULL,
+                captain VARCHAR(50) NULL,
+                signed_at VARCHAR(50) NULL,
+                details TEXT NULL,
+                pick_no INT NULL,
+                INDEX idx_signup_event (event_id)
+            ) DEFAULT CHARSET=utf8mb4
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS bingo_drafts (
+                event_id INT NOT NULL PRIMARY KEY,
+                is_public TINYINT NOT NULL DEFAULT 0
+            )
+        """)
+    _draft_tables_ready = True
+
+
+class DraftError(Exception):
+    def __init__(self, message, status=400):
+        super().__init__(message)
+        self.status = status
+
+
+def _draft_change(action):
+    """Runs action(cursor, data, event_id) as one change. Changes of one bingo wait
+    for each other, so two people can never pick the same player."""
+    data = request.get_json(silent=True) or {}
+    connection = None
+    try:
+        event_id = int(data.get('event_id') or 0)
+        connection = mysql.connector.connect(**BINGO_DB_CONFIG)
+        cursor = connection.cursor(dictionary=True)
+        _ensure_draft_tables(cursor)
+        connection.commit()
+        cursor.execute("SELECT id FROM bingo_events WHERE id = %s FOR UPDATE", (event_id,))
+        if not cursor.fetchall():
+            raise DraftError("This bingo does not exist", 404)
+        message = action(cursor, data, event_id)
+        connection.commit()
+        return jsonify({"message": message}), 200
+    except DraftError as err:
+        if connection: connection.rollback()
+        return jsonify({"error": str(err)}), err.status
+    except (TypeError, ValueError, KeyError):
+        if connection: connection.rollback()
+        return jsonify({"error": "The request is not complete"}), 400
+    except mysql.connector.Error as err:
+        if connection: connection.rollback()
+        return jsonify({"error": str(err)}), 500
+    finally:
+        if connection and connection.is_connected():
+            connection.close()
+
+
+def _draft_text(value, length):
+    return (str(value).strip()[:length] or None) if value is not None else None
+
+
+def _draft_user(cursor, value):
+    """The member's id, or None. Ids come in as text, because they are too long for JavaScript."""
+    if not value:
+        return None
+    cursor.execute("SELECT userId FROM sanity2.users WHERE userId = %s", (int(value),))
+    if not cursor.fetchall():
+        raise DraftError("This member is not in the user list")
+    return int(value)
+
+
+def _draft_signup(cursor, event_id, signup_id):
+    cursor.execute("SELECT * FROM bingo_signups WHERE id = %s AND event_id = %s", (int(signup_id), event_id))
+    found = cursor.fetchall()
+    if not found:
+        raise DraftError("This signup does not exist anymore", 404)
+    return found[0]
+
+
+def _draft_team_of(cursor, event_id, user_id):
+    cursor.execute("""
+        SELECT t.id, t.name, t.captain_userid, t.cocaptain_userid, m.rsn
+        FROM bingo_team_members m JOIN bingo_teams t ON t.id = m.team_id
+        WHERE t.event_id = %s AND m.user_id = %s
+    """, (event_id, user_id))
+    found = cursor.fetchall()
+    return found[0] if found else None
+
+
+def _draft_leave(cursor, event_id, user_id):
+    """Takes a player off their team. A leaving captain is followed up by the co-captain."""
+    team = _draft_team_of(cursor, event_id, user_id)
+    if not team:
+        return None
+    if team['captain_userid'] == user_id:
+        if not team['cocaptain_userid'] or team['cocaptain_userid'] == user_id:
+            raise DraftError(f"This is the only captain of {team['name']}. Make somebody else captain first.", 409)
+        cursor.execute("UPDATE bingo_teams SET captain_userid = cocaptain_userid, cocaptain_userid = NULL WHERE id = %s",
+                       (team['id'],))
+    elif team['cocaptain_userid'] == user_id:
+        cursor.execute("UPDATE bingo_teams SET cocaptain_userid = NULL WHERE id = %s", (team['id'],))
+    cursor.execute("""
+        DELETE m FROM bingo_team_members m JOIN bingo_teams t ON t.id = m.team_id
+        WHERE t.event_id = %s AND m.user_id = %s
+    """, (event_id, user_id))
+    return team
+
+
+def _draft_member_rsn(cursor, event_id, user_id, rsn):
+    cursor.execute("""
+        UPDATE bingo_team_members m JOIN bingo_teams t ON t.id = m.team_id
+        SET m.rsn = %s WHERE t.event_id = %s AND m.user_id = %s
+    """, (rsn, event_id, user_id))
+
+
+def _draft_may_edit():
+    """bingo_admin_required for the page itself, which asks every few seconds: remembered for a minute."""
+    user = session.get('discord_user')
+    if not user:
+        return False
+    known = _draft_access.get(user['id'])
+    if known and time.time() - known[0] < 60:
+        return known[1]
+    try:
+        allowed = has_bingo_access(user['id'])
+    except requests.RequestException as err:
+        print(f"Error checking Discord roles: {err}")
+        return bool(known and known[1])
+    _draft_access[user['id']] = (time.time(), allowed)
+    return allowed
+
+
+@app.route('/api/bingo/draft', methods=['GET'])
+def get_draft():
+    """The draft of ?event_id=. What people wrote in the form is only for council and bingo admins."""
+    event_id = request.args.get('event_id', type=int)
+    if not event_id:
+        return jsonify({"error": "event_id required"}), 400
+    editor = _draft_may_edit()
+    connection = None
+    try:
+        connection = mysql.connector.connect(**BINGO_DB_CONFIG)
+        cursor = connection.cursor(dictionary=True)
+        _ensure_draft_tables(cursor)
+        cursor.execute("SELECT is_public FROM bingo_drafts WHERE event_id = %s", (event_id,))
+        is_public = any(r['is_public'] for r in cursor.fetchall())
+        if not (is_public or editor):
+            return jsonify({"editor": False, "public": False, "teams": [], "signups": []})
+        cursor.execute("""
+            SELECT id, name, image_url, CAST(captain_userid AS CHAR) AS captain, CAST(cocaptain_userid AS CHAR) AS cocaptain
+            FROM bingo_teams WHERE event_id = %s ORDER BY id
+        """, (event_id,))
+        teams = cursor.fetchall()
+        cursor.execute("""
+            SELECT m.team_id, CAST(m.user_id AS CHAR) AS userId, u.displayName AS name, m.rsn
+            FROM bingo_team_members m
+            JOIN bingo_teams t ON t.id = m.team_id
+            JOIN sanity2.users u ON u.userId = m.user_id
+            WHERE t.event_id = %s
+        """, (event_id,))
+        members = cursor.fetchall()
+        for team in teams:
+            team['members'] = [m for m in members if m['team_id'] == team['id']]
+        cursor.execute("""
+            SELECT s.id, s.name AS signedName, COALESCE(u.displayName, s.name) AS name, CAST(u.userId AS CHAR) AS userId,
+                   s.rsn, s.hours, s.captain, s.signed_at AS signedAt, s.details, s.pick_no AS pickNo
+            FROM bingo_signups s LEFT JOIN sanity2.users u ON u.userId = s.user_id
+            WHERE s.event_id = %s ORDER BY s.id
+        """, (event_id,))
+        signups = cursor.fetchall()
+        for signup in signups:
+            if editor:
+                signup['details'] = json.loads(signup['details'] or '[]')
+            else:
+                for private in ('signedName', 'hours', 'captain', 'signedAt', 'details'):
+                    del signup[private]
+        return jsonify({"editor": editor, "public": is_public, "teams": teams, "signups": signups})
+    except mysql.connector.Error as err:
+        print(f"Error reading the draft: {err}")
+        return jsonify({"error": str(err)}), 500
+    finally:
+        if connection and connection.is_connected():
+            connection.close()
+
+
+@app.route('/api/bingo/draft/import', methods=['POST'])
+@bingo_admin_required
+def import_draft_signups():
+    """Adds the signups of a pasted sheet. Somebody who is in the list already is updated, and
+    keeps the member and the account that were chosen on the site. Nobody is removed."""
+
+    def action(cursor, data, event_id):
+        cursor.execute("SELECT * FROM bingo_signups WHERE event_id = %s", (event_id,))
+        known = cursor.fetchall()
+        added = updated = 0
+        for new in data['signups']:
+            name = _draft_text(new.get('name'), 100)
+            if not name:
+                continue
+            user_id = _draft_user(cursor, new.get('userId'))
+            rsn = _draft_text(new.get('rsn'), 50)
+            details = json.dumps(new.get('details') or [])
+            if len(details) > 20000:
+                raise DraftError(f"The answers of {name} are too long")
+            rest = (_draft_text(new.get('hours'), 50), _draft_text(new.get('captain'), 50),
+                    _draft_text(new.get('signedAt'), 50), details)
+            old = next((k for k in known if k['name'].lower() == name.lower()), None) \
+                or next((k for k in known if user_id and k['user_id'] == user_id), None)
+            if old:
+                if old['user_id']:
+                    user_id = old['user_id']
+                used_rsn = rsn if rsn != old['sheet_rsn'] else old['rsn']
+                cursor.execute("""
+                    UPDATE bingo_signups SET name=%s, user_id=%s, rsn=%s, sheet_rsn=%s, hours=%s, captain=%s, signed_at=%s, details=%s
+                    WHERE id = %s
+                """, (name, user_id, used_rsn, rsn) + rest + (old['id'],))
+                if used_rsn != old['rsn'] and user_id:
+                    _draft_member_rsn(cursor, event_id, user_id, used_rsn)
+                old.update(name=name, user_id=user_id, rsn=used_rsn, sheet_rsn=rsn)
+                updated += 1
+            else:
+                cursor.execute("""
+                    INSERT INTO bingo_signups (event_id, name, user_id, rsn, sheet_rsn, hours, captain, signed_at, details)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """, (event_id, name, user_id, rsn, rsn) + rest)
+                known.append({'id': cursor.lastrowid, 'name': name, 'user_id': user_id, 'rsn': rsn, 'sheet_rsn': rsn})
+                added += 1
+        return f"{added} new signups, {updated} updated"
+
+    return _draft_change(action)
+
+
+@app.route('/api/bingo/draft/signup', methods=['POST'])
+@bingo_admin_required
+def save_draft_signup():
+    """Adds one player by hand (without id), or changes the member (userId) or account (rsn) of a signup."""
+
+    def action(cursor, data, event_id):
+        if data.get('userId'):
+            user_id = _draft_user(cursor, data['userId'])
+            cursor.execute("SELECT id, name FROM bingo_signups WHERE event_id = %s AND user_id = %s AND id <> %s",
+                           (event_id, user_id, int(data.get('id') or 0)))
+            other = cursor.fetchall()
+            if other:
+                raise DraftError(f"This member is already in the list as {other[0]['name']}", 409)
+        if not data.get('id'):
+            user_id = _draft_user(cursor, data['userId'])
+            cursor.execute("SELECT displayName FROM sanity2.users WHERE userId = %s", (user_id,))
+            name = cursor.fetchall()[0]['displayName']
+            cursor.execute("INSERT INTO bingo_signups (event_id, name, user_id, rsn, hours, details) VALUES (%s, %s, %s, %s, %s, '[]')",
+                           (event_id, name, user_id, _draft_text(data.get('rsn'), 50), _draft_text(data.get('hours'), 50)))
+            return f"{name} added"
+        signup = _draft_signup(cursor, event_id, data['id'])
+        if 'userId' in data:
+            user_id = _draft_user(cursor, data['userId'])
+            if user_id != signup['user_id']:
+                if signup['user_id'] and _draft_team_of(cursor, event_id, signup['user_id']):
+                    raise DraftError("This player is on a team. Take them off the team first.", 409)
+                cursor.execute("UPDATE bingo_signups SET user_id = %s, pick_no = NULL WHERE id = %s", (user_id, signup['id']))
+        if 'rsn' in data:
+            rsn = _draft_text(data['rsn'], 50)
+            cursor.execute("UPDATE bingo_signups SET rsn = %s WHERE id = %s", (rsn, signup['id']))
+            if signup['user_id']:
+                _draft_member_rsn(cursor, event_id, signup['user_id'], rsn)
+        return "Saved"
+
+    return _draft_change(action)
+
+
+@app.route('/api/bingo/draft/remove_signup', methods=['POST'])
+@bingo_admin_required
+def remove_draft_signup():
+    """Somebody who does not play after all: off their team and out of the list."""
+
+    def action(cursor, data, event_id):
+        signup = _draft_signup(cursor, event_id, data['id'])
+        if signup['user_id']:
+            _draft_leave(cursor, event_id, signup['user_id'])
+        cursor.execute("DELETE FROM bingo_signups WHERE id = %s", (signup['id'],))
+        return f"{signup['name']} removed"
+
+    return _draft_change(action)
+
+
+@app.route('/api/bingo/draft/move', methods=['POST'])
+@bingo_admin_required
+def move_draft_player():
+    """Puts userId on team_id, or back in the list without a team_id. from_team is where the page
+    showed the player, so a pick somebody else just made is not undone by accident."""
+
+    def action(cursor, data, event_id):
+        user_id = _draft_user(cursor, data['userId'])
+        if not user_id:
+            raise DraftError("Choose which member this is first")
+        target = int(data['team_id']) if data.get('team_id') else None
+        team = _draft_team_of(cursor, event_id, user_id)
+        if (team['id'] if team else None) != (int(data['from_team']) if data.get('from_team') else None):
+            raise DraftError(f"Somebody else just moved this player to {team['name']}" if team
+                             else "Somebody else just took this player off the team", 409)
+        if target == (team['id'] if team else None):
+            return "Nothing changed"
+        if target:
+            cursor.execute("SELECT id FROM bingo_teams WHERE id = %s AND event_id = %s", (target, event_id))
+            if not cursor.fetchall():
+                raise DraftError("This team does not exist anymore", 404)
+        cursor.execute("SELECT id, rsn FROM bingo_signups WHERE event_id = %s AND user_id = %s", (event_id, user_id))
+        signup = (cursor.fetchall() or [None])[0]
+        _draft_leave(cursor, event_id, user_id)
+        if target:
+            rsn = signup['rsn'] if signup else (team or {}).get('rsn')
+            cursor.execute("INSERT INTO bingo_team_members (team_id, user_id, bingo_id, rsn) VALUES (%s, %s, %s, %s)",
+                           (target, user_id, event_id, rsn))
+            if signup:
+                cursor.execute("SELECT COALESCE(MAX(pick_no), 0) + 1 AS next FROM bingo_signups WHERE event_id = %s", (event_id,))
+                cursor.execute("UPDATE bingo_signups SET pick_no = %s WHERE id = %s", (cursor.fetchall()[0]['next'], signup['id']))
+            return "Picked"
+        if signup:
+            cursor.execute("UPDATE bingo_signups SET pick_no = NULL WHERE id = %s", (signup['id'],))
+        else:
+            # Was put on the team in the Builder: keep them in the list
+            cursor.execute("""
+                INSERT INTO bingo_signups (event_id, name, user_id, rsn, details)
+                SELECT %s, displayName, userId, %s, '[]' FROM sanity2.users WHERE userId = %s
+            """, (event_id, team['rsn'], user_id))
+        return "Back in the list"
+
+    return _draft_change(action)
+
+
+@app.route('/api/bingo/draft/captain', methods=['POST'])
+@bingo_admin_required
+def set_draft_captain():
+    """Makes a player of a team its captain or co-captain; the two swap if needed."""
+
+    def action(cursor, data, event_id):
+        user_id = _draft_user(cursor, data['userId'])
+        team = _draft_team_of(cursor, event_id, user_id)
+        if not team:
+            raise DraftError("This player is not on a team")
+        captain, cocaptain = team['captain_userid'], team['cocaptain_userid']
+        if data.get('role') == 'captain':
+            captain, cocaptain = user_id, (captain if cocaptain == user_id else cocaptain)
+        elif captain == user_id:
+            if not cocaptain or cocaptain == user_id:
+                raise DraftError(f"This is the only captain of {team['name']}. Make somebody else captain first.", 409)
+            captain, cocaptain = cocaptain, user_id
+        else:
+            cocaptain = user_id
+        cursor.execute("UPDATE bingo_teams SET captain_userid = %s, cocaptain_userid = %s WHERE id = %s",
+                       (captain, cocaptain, team['id']))
+        return "Saved"
+
+    return _draft_change(action)
+
+
+@app.route('/api/bingo/draft/public', methods=['POST'])
+@bingo_admin_required
+def set_draft_public():
+    """Shows the draft to everybody, or only to council and bingo admins."""
+
+    def action(cursor, data, event_id):
+        shown = 1 if data.get('public') else 0
+        cursor.execute("DELETE FROM bingo_drafts WHERE event_id = %s", (event_id,))
+        cursor.execute("INSERT INTO bingo_drafts (event_id, is_public) VALUES (%s, %s)", (event_id, shown))
+        return "Everybody can see the draft" if shown else "Only council and bingo admins can see the draft"
+
+    return _draft_change(action)
+
+
 # --- MASS UPDATE ITEMS & EHB ---
 @app.route('/api/bingo/mass_update_items', methods=['POST'])
 @bingo_admin_required
 def mass_update_items():
-    """Receives full JSON array of items and replaces all bingo_boss_items."""
+    """Receives full JSON array of items and replaces the list of the given event.
+    Unless that bingo is over, new bingos start with this list too."""
     data = request.get_json()
     if not isinstance(data, list):
         return jsonify({"error": "Expected a JSON array of items"}), 400
+    event_id = request.args.get('event_id', type=int)
+    if not event_id:
+        return jsonify({"error": "This page is out of date. Copy your changes, reload it with Ctrl+F5 and try again."}), 400
     connection = None
     try:
         connection = mysql.connector.connect(**BINGO_DB_CONFIG)
         cursor = connection.cursor()
-        cursor.execute("DELETE FROM bingo_boss_items")
-        for item in data:
-            cursor.execute(
-                "INSERT INTO bingo_boss_items (bossName, item, itemPoints, droprate, hoursToGetDrop) VALUES (%s, %s, %s, %s, %s)",
-                (item.get('bossName', ''), item.get('item', ''), item.get('itemPoints', 0),
-                 item.get('droprate', 0), item.get('hoursToGetDrop', 0))
-            )
+        _ensure_event_items(connection)
+        cursor.execute("SELECT end_date FROM bingo_events WHERE id = %s", (event_id,))
+        found = cursor.fetchall()
+        if not found:
+            return jsonify({"error": "This bingo does not exist"}), 404
+        rows = [(item.get('bossName', ''), item.get('item', ''), item.get('itemPoints', 0),
+                 item.get('droprate', 0), item.get('hoursToGetDrop', 0)) for item in data]
+        columns = "(bossName, item, itemPoints, droprate, hoursToGetDrop{}) VALUES (%s, %s, %s, %s, %s{})"
+        _keep_event_items(cursor)
+        cursor.execute("DELETE FROM bingo_event_items WHERE event_id = %s", (event_id,))
+        for row in rows:
+            cursor.execute("INSERT INTO bingo_event_items " + columns.format(", event_id", ", %s"), row + (event_id,))
+        over = found[0][0] is not None and found[0][0] < datetime.datetime.utcnow()
+        if not over:
+            cursor.execute("DELETE FROM bingo_boss_items")
+            for row in rows:
+                cursor.execute("INSERT INTO bingo_boss_items " + columns.format("", ""), row)
         connection.commit()
-        return jsonify({"message": f"{len(data)} items updated"}), 200
+        return jsonify({"message": f"{len(data)} items updated for this bingo"}), 200
     except mysql.connector.Error as err:
         if connection: connection.rollback()
         return jsonify({"error": str(err)}), 500
@@ -6467,12 +7245,9 @@ def sync_drop_names():
         if not names:
             return jsonify({"message": "No tile items found for this event"}), 200
 
-        # Get point values from bingo_boss_items
+        # Get this bingo's point values
         bingo_conn2 = mysql.connector.connect(**BINGO_DB_CONFIG)
-        bingo_cursor2 = bingo_conn2.cursor(dictionary=True)
-        bingo_cursor2.execute("SELECT LOWER(item) as item, itemPoints FROM bingo_boss_items")
-        points_map = {row['item']: row['itemPoints'] for row in bingo_cursor2.fetchall()}
-        bingo_cursor2.close()
+        points_map = {(row['item'] or '').lower(): row['itemPoints'] for row in _get_event_items(bingo_conn2, event_id)}
         bingo_conn2.close()
 
         connection = mysql.connector.connect(**DB_CONFIG)

@@ -167,7 +167,7 @@ export default function Board() {
               getTeams(selectedEventId),
               getTeamMembers(selectedEventId),
               getDrops(selectedEventId),
-              getBossItems(),
+              getBossItems(selectedEventId),
             ])
           : [[], [], [], []]
         if (!active) return

@@ -1,0 +1,36 @@
+SANITY WEBSITE (29 December 2026)
+
+Open it
+  Double-click index.html. You need internet.
+  On the web server all files go in the site root, next to admin.html.
+  Rename the old index.html there to old.html first, so you can switch back.
+  Addresses of the old site (#drops, #userprofile?user=...) are sent on: OLD in app.js.
+  test.html only sends people on to the main page.
+
+What it does
+  It only reads. Nothing you click changes the clan data.
+  Data comes live from sanityosrs.com/api, WiseOldMan and RuneProfile.
+  The first time a page needs all drops or all points it downloads about 10 MB each.
+  After that the browser keeps them and only asks for the newest ones.
+
+What is not in it yet
+  Voice hours, Wrapped, automatic approval, the bingo Builder (stays on the bingo site),
+  and drawing a Levels board (the event page links to the bingo site).
+
+Files
+  index.html   header, footer and the 3D character
+  style.css    colours are at the top
+  data.js      gets and keeps the data
+  calc.js      PB format, ranks, activity, events, matching drops to log items
+  scene.js     the landscapes
+  app.js       all pages. EVENT_BOSS near the top picks the boss picture per event
+  items.js     item icons and boss pictures
+  archive/     finished events, already worked out
+               New one after an event: node tools/build-archive.mjs 7
+               and add archive/event-7.js to index.html, next to the other two.
+               Without this it still works, only slower.
+
+The bingo site
+  It shows this site's menu and look to everybody.
+  To go back to its old look: bingo-rebuild/old idk/src/lib/site.js, set FOR_EVERYONE to false, and build.
+  The menu is in two places: index.html and bingo-rebuild/old idk/src/components/NewLayout.jsx.

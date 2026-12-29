@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useEvent } from '../context/EventContext.jsx'
+import { NEW_LOOK } from '../lib/site.js'
+import NewLayout from './NewLayout.jsx'
 
 const NAV_LINKS = [
   ['/', 'Overview'],
@@ -8,6 +10,7 @@ const NAV_LINKS = [
   ['/board', 'Board'],
   ['/stats', 'Stats'],
   ['/teams', 'Teams'],
+  ['/draft', 'Draft'],
   ['/info', 'Info'],
   ['/builder', 'Builder'],
 ]
@@ -25,6 +28,10 @@ function BrandMark() {
 }
 
 export default function Layout() {
+  return NEW_LOOK ? <NewLayout links={NAV_LINKS} /> : <OldLayout />
+}
+
+function OldLayout() {
   const { events, selectedEventId, setSelectedEventId } = useEvent()
   const [menuOpen, setMenuOpen] = useState(false)
   const location = useLocation()

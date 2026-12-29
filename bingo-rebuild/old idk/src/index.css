@@ -375,6 +375,107 @@
     top: 0;
     z-index: 2;
   }
+  /* ---------- Draft ---------- */
+  .sn-pick {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    min-height: 32px;
+    padding: 3px 10px;
+    border-radius: 6px;
+    background: rgba(34, 211, 238, 0.09);
+    color: #e2e8f0;
+    font-size: 14px;
+    font-weight: 600;
+    text-align: left;
+  }
+  button.sn-pick {
+    cursor: grab;
+    user-select: none;
+  }
+  .sn-pick.sn-ghost {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 60;
+    width: auto;
+    max-width: 220px;
+    background: #22d3ee;
+    color: #04121a;
+    pointer-events: none;
+  }
+  button.sn-pick:hover {
+    background: rgba(34, 211, 238, 0.22);
+  }
+  button.sn-pick:focus-visible {
+    outline: 2px solid var(--sn-cyan);
+    outline-offset: 1px;
+  }
+  .sn-pick small {
+    margin-left: auto;
+    color: #94a3b8;
+    font-size: 12px;
+    font-weight: 400;
+    white-space: nowrap;
+  }
+  .sn-pick b {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fbbf24;
+    color: #1a1204;
+    font-size: 12px;
+  }
+  .sn-pick.is-captain {
+    background: rgba(251, 191, 36, 0.13);
+  }
+  .sn-drop.is-over {
+    outline: 2px solid var(--sn-cyan);
+    outline-offset: -2px;
+  }
+  .sn-draft-col {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .sn-draft-head {
+    display: grid;
+    place-items: center;
+    height: 60px;
+    padding: 4px 8px;
+    overflow: hidden;
+    background: #13203a;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .sn-draft-caps {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    height: 76px;
+    padding: 4px;
+    background: #101b30;
+    font-size: 14px;
+  }
+  .sn-draft-row {
+    display: flex;
+    align-items: center;
+    height: 36px;
+    padding: 2px 4px;
+    background: rgba(148, 163, 184, 0.07);
+    font-size: 14px;
+  }
+
   /* pop-up windows: opaque, so the page behind doesn't show through */
   .sn-card.sn-modal {
     background: linear-gradient(180deg, #111a2e, #0a1120);

@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App.jsx'
 import './index.css'
+import './new-look.css'
 
 // Match the router basename to Vite's base: '' in dev (served at /),
 // '/bingo' in production (served at /bingo/).

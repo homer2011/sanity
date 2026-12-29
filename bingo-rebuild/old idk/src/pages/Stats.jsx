@@ -54,7 +54,7 @@ export default function Stats() {
       getBossEhb(selectedEventId),
       getBoard(selectedEventId),
       getTileItems(selectedEventId),
-      getBossItems(),
+      getBossItems(selectedEventId),
       getDrops(selectedEventId),
       getBossMapping(),
       getUsersRsns().catch(() => []),

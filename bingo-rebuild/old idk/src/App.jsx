@@ -8,6 +8,7 @@ import Stats from './pages/Stats.jsx'
 import EhbPoints from './pages/EhbPoints.jsx'
 import Teams from './pages/Teams.jsx'
 import Player from './pages/Player.jsx'
+import Draft from './pages/Draft.jsx'
 import Info from './pages/Info.jsx'
 import Builder from './pages/Builder.jsx'
 
@@ -24,6 +25,7 @@ export default function App() {
           <Route path="/teams" element={<Teams />} />
           <Route path="/teams/:teamId" element={<Teams />} />
           <Route path="/player/:playerName" element={<Player />} />
+          <Route path="/draft" element={<Draft />} />
           <Route path="/info" element={<Info />} />
           <Route path="/builder" element={<Builder />} />
         </Route>

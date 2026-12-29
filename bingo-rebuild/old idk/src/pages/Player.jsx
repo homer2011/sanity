@@ -20,6 +20,7 @@ import {
   splitList,
   titleCaseBoss,
 } from '../lib/bingo.js'
+import { NEW_LOOK, mainSite } from '../lib/site.js'
 import { EMPTY_META, loadBoardMeta, useLevelGate } from '../lib/levels.js'
 
 export default function Player() {
@@ -49,7 +50,7 @@ export default function Player() {
       getTeamMembers(selectedEventId),
       getRsnKc(selectedEventId),
       getBossEhb(selectedEventId),
-      getBossItems(),
+      getBossItems(selectedEventId),
       getBossMapping(),
       getBoard(selectedEventId),
       getTileItems(selectedEventId),
@@ -249,6 +250,13 @@ export default function Player() {
       <h1 className="sn-page-title text-center">
         {name}&apos;s Stats
       </h1>
+      {NEW_LOOK && (
+        <p className="text-center">
+          <a href={mainSite(`player/${encodeURIComponent(name)}`)} className="text-sn-cyan font-semibold hover:underline">
+            Open the full profile
+          </a>
+        </p>
+      )}
 
       <div className="grid grid-cols-3 gap-4 sn-card p-4 text-center">
         <div>

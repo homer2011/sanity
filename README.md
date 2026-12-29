@@ -5,10 +5,10 @@ Code of the Sanity OSRS clan: the Discord bot, the website and API, the bingo si
 | Folder | What it is |
 |---|---|
 | `Discord bot` | The Discord bot (Python) |
-| `flaskappfolder` | The API (`flaskApp.py`), main website (`index.html`) and admin page |
+| `flaskappfolder` | The API (`flaskApp.py`), the admin page and the old main website (`index.html`) |
 | `bingo-rebuild/old idk` | Source of the bingo site (React, Vite) |
 | `bingo-rebuild/dist` | Built bingo site, ready to upload |
-| `redesign-mockup` | Mockup of the new website. Needs `data.js`, which is not in this repository |
+| `website-new` | The main website (HTML, CSS, JavaScript). Its `archive` folder with finished events is not in this repository |
 | `sanity-submissions` | RuneLite plugin, linked from [its own repository](https://github.com/homer2011/sanity-submissions) |
 
 To get the plugin as well, clone with `git clone --recurse-submodules`.

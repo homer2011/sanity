@@ -77,7 +77,7 @@ export default function EhbPoints() {
       getDrops(selectedEventId),
       getBoard(selectedEventId),
       getTileItems(selectedEventId),
-      getBossItems(),
+      getBossItems(selectedEventId),
       loadBoardMeta(selectedEventId),
     ])
       .then(([t, m, e, map, snaps, d, b, ti, bi, bm]) => {

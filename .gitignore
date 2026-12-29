@@ -15,15 +15,16 @@ sanitydb-*.json
 /Discord bot/hello_file.txt
 /Discord bot/*.xlsx
 /Discord bot/screenshot.png
-/redesign-mockup/data.js
 /flaskappfolder/uploads/
+
+# Finished events: members, drops and Discord links. Needed on the web server, not here
+/website-new/archive/
 
 # --- Private notes ---
 /REDESIGN PLAN.md
 
 # --- Old copies (they contain old keys and passwords; git keeps history now) ---
 backup_*/
-/bingo-rebuild/old idk/assets_old_site/
 
 # --- Generated files ---
 node_modules/

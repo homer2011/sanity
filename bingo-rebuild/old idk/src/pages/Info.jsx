@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getBossItems, getBossEhb } from '../api.js'
+import { useEvent } from '../context/EventContext.jsx'
 import { Loading, ErrorBox, Empty } from '../components/Status.jsx'
 
 export default function Info() {
+  const { selectedEventId } = useEvent()
   const [items, setItems] = useState([])
   const [ehb, setEhb] = useState([])
   const [loading, setLoading] = useState(true)
@@ -14,7 +16,7 @@ export default function Info() {
     let active = true
     setLoading(true)
     setError(null)
-    Promise.all([getBossItems(), getBossEhb()])
+    Promise.all([getBossItems(selectedEventId), getBossEhb(selectedEventId)])
       .then(([i, e]) => {
         if (!active) return
         setItems(i)
@@ -25,7 +27,7 @@ export default function Info() {
     return () => {
       active = false
     }
-  }, [])
+  }, [selectedEventId])
 
   const sortedEhb = useMemo(
     () => [...ehb].sort((a, b) => (a.boss ?? '').localeCompare(b.boss ?? '')),

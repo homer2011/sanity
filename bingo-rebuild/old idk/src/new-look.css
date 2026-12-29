@@ -1,0 +1,87 @@
+/* The look of the new main site (website-new/style.css). Only when <html> has the class "nl", see lib/site.js. */
+html.nl {
+  --sn-border: #1b2a45; --sn-border-strong: #2a3d60; --sn-muted: #a9b8cd; --sn-faint: #8495af; --sn-radius: 0px;
+  --sn-display: 'Big Shoulders Display', Impact, 'Arial Narrow', sans-serif; --sn-mono: Barlow, 'Segoe UI', sans-serif;
+}
+.nl body { font: 16px/1.5 Barlow, 'Segoe UI', sans-serif; color: #e9f1fa; }
+.nl body::before, .nl body::after { display: none; }
+.nl .font-mono, .nl .font-sans { font-family: Barlow, 'Segoe UI', sans-serif; }
+.nl .font-display { font-family: var(--sn-display); }
+.nl :is(.rounded, .rounded-md, .rounded-lg, .rounded-xl, .rounded-2xl) { border-radius: 0; }
+.nl :focus-visible { outline: 3px solid #22d3ee; outline-offset: 2px; }
+
+/* Header: the menu of the main site, then the pages of this bingo */
+.nl-wrap { width: min(1240px, 100% - 3rem); margin-inline: auto; }
+.nl-top { position: sticky; top: 0; z-index: 50; background: #050913; }
+.nl-top-in { display: flex; align-items: center; gap: 2rem; min-height: 64px; }
+.nl-brand { font: 900 2.1rem/1 var(--sn-display); letter-spacing: 0.02em; background: linear-gradient(#fff 35%, #67e8f9); background-clip: text; -webkit-background-clip: text; color: transparent; }
+.nl-menu { display: flex; gap: 0.4rem; }
+.nl-menu > a, .nl-clan > button { padding: 0.6rem 0.8rem; font-weight: 600; white-space: nowrap; }
+.nl-menu > a:hover, .nl-clan > button:hover { color: #22d3ee; }
+.nl-menu > a.is-here { background: linear-gradient(#22d3ee 0 0) bottom / 100% 4px no-repeat; }
+.nl-clan { position: relative; } .nl-clan svg { display: inline; }
+.nl-clan-menu { position: absolute; top: 100%; left: 0; display: grid; min-width: 200px; padding: 0.5rem; background: #13203a; }
+.nl-clan-menu a { padding: 0.55rem 0.75rem; } .nl-clan-menu a:hover { background: #2a3d60; }
+.nl-burger { display: none; margin-left: auto; min-height: 44px; padding: 0 1rem; background: #13203a; font-weight: 600; }
+.nl-event { background: #0b1322; }
+.nl-event-in { display: flex; align-items: center; gap: 1rem; min-height: 56px; }
+.nl-tabs { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.nl-tabs a { padding: 0.95rem 1rem; color: #a9b8cd; font-weight: 600; white-space: nowrap; }
+.nl-tabs a:hover { color: #e9f1fa; } .nl-tabs a.is-here { color: #04121a; background: #22d3ee; }
+.nl-back { margin-left: auto; color: #22d3ee; font-weight: 600; white-space: nowrap; } .nl-back:hover { text-decoration: underline; }
+.nl-foot { padding-block: 1.5rem 2.5rem; color: #8495af; font-size: 0.92rem; }
+
+/* Panels, titles, buttons */
+.nl .sn-card { background: #0b1322; border: 0; box-shadow: none; } .nl .sn-card::before { display: none; }
+.nl .sn-card.sn-modal { background: #0b1322; box-shadow: 0 0 0 2px #2a3d60; }
+.nl .sn-subcard { background: #13203a; border: 0; border-radius: 0; }
+.nl .sn-card-icon { border-radius: 0; border: 0; }
+.nl .sn-page-title { font-size: clamp(2.4rem, 5vw, 3.6rem); font-weight: 900; line-height: 1; letter-spacing: 0; } .nl .sn-page-title::after { display: none; }
+.nl .sn-section-title { font-size: 1.8rem; font-weight: 800; line-height: 1; } .nl .sn-section-title::before { display: none; }
+.nl .sn-card-title { font-size: 1.6rem; font-weight: 800; line-height: 1; }
+.nl .sn-label { font-size: 0.95rem; letter-spacing: 0; text-transform: none; }
+.nl .sn-btn { min-height: 44px; border: 0; border-radius: 0; background: rgb(var(--sn-btn)); box-shadow: none; font: 700 1rem Barlow, 'Segoe UI', sans-serif; letter-spacing: 0; color: #04121a; }
+.nl .sn-btn:hover:not(:disabled) { background: rgb(var(--sn-btn)); box-shadow: none; filter: brightness(1.12); }
+.nl .sn-ghost-btn, .nl .sn-tab { border: 0; border-radius: 0; background: #13203a; font-size: 0.95rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: #a9b8cd; }
+.nl .sn-ghost-btn:hover:not(:disabled), .nl .sn-tab:hover { color: #e9f1fa; background: #2a3d60; }
+.nl .sn-tab.is-active { color: #04121a; background: #22d3ee; box-shadow: none; }
+.nl .sn-field { border: 0; border-radius: 0; background-color: #13203a; }
+.nl .sn-select { min-height: 40px; border: 0; border-radius: 0; background-color: #13203a; font-size: 1rem; font-weight: 600; }
+.nl .sn-chip { border: 0; border-radius: 0; font-size: 0.85rem; letter-spacing: 0; text-transform: none; }
+.nl .sn-progress { border-radius: 0; background: #1b2a45; } .nl .sn-progress-fill { background: #22d3ee; box-shadow: none; }
+
+/* Tables and lists: striped, and the row under the mouse lights up */
+.nl .sn-table { border: 0; border-radius: 0; background: none; }
+.nl .sn-table > thead th { border: 0; border-radius: 0 !important; background: #1b2a45; font-size: 0.95rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: #e9f1fa; }
+.nl .sn-table > tbody > tr > td { border: 0; border-radius: 0 !important; }
+.nl .sn-table > tbody > tr:nth-child(odd) { background: #101b30; }
+.nl .sn-table > tbody > tr:hover { background: #1d2f50; } .nl .sn-table > tbody > tr:hover > td:first-child { box-shadow: inset 4px 0 #22d3ee; }
+.nl .sn-row { border-radius: 0; } .nl .sn-row:hover { background: #1d2f50; }
+.nl .sn-pos { font: 900 1.3rem/1 var(--sn-display); } .nl .sn-row-name { font-size: 1rem; font-weight: 600; }
+.nl .sn-row-value { font: 800 1.25rem/1 var(--sn-display); color: #e9f1fa; }
+.nl .sn-stat-value { font-size: 2rem; font-weight: 900; line-height: 1.05; } .nl .sn-stat-sub { font-size: 0.92rem; }
+
+/* Tiles: same colours for finished and started */
+.nl .sn-tile { border: 0; background: linear-gradient(160deg, #172844, #0b1526 70%); box-shadow: inset 0 0 0 2px #1f3050; }
+.nl button.sn-tile:hover, .nl a.sn-tile:hover { box-shadow: inset 0 0 0 2px #22d3ee; }
+.nl .sn-tile.is-done { background: linear-gradient(160deg, #17637a, #0d3145 70%); box-shadow: inset 0 0 0 3px #22d3ee; }
+.nl .sn-tile.is-started { background: linear-gradient(160deg, #172844, #0b1526 70%); box-shadow: inset 0 0 0 2px #fbbf24; }
+.nl .sn-tile.is-locked { background: #080e1a; box-shadow: inset 0 0 0 2px #131f34; }
+
+@media (max-width: 1080px) {
+  .nl-event-in { flex-wrap: wrap; gap: 0.5rem 1rem; padding-top: 0.6rem; }
+  .nl-tabs { order: 3; width: 100%; }
+}
+@media (max-width: 760px) {
+  .nl-wrap { width: calc(100% - 2rem); }
+  .nl-top-in { flex-wrap: wrap; gap: 0.5rem 1rem; padding-block: 0.6rem; } .nl-burger { display: block; }
+  .nl-menu { display: none; width: 100%; flex-direction: column; } .nl-menu.is-open { display: flex; }
+  .nl-clan > button { width: 100%; text-align: left; } .nl-clan-menu { position: static; }
+  /* the board fits: boss and points on the tile, the task shows when you tap it and in the table below */
+  .nl button.sn-tile.aspect-square > div { padding: 4px; } .nl button.sn-tile.aspect-square span { font-size: 10px; line-height: 1.1; } .nl button.sn-tile.aspect-square span:nth-child(2) { display: none; }
+  .nl .sn-card:has(> .grid > button.sn-tile) { padding: 0.6rem; } .nl .grid:has(> button.sn-tile) { gap: 4px; }
+  /* Levels: three tiles next to each other */
+  .nl .grid:has(> .sn-tile, > .border-dashed)[style*='grid-template-columns']:not([style*='aspect-ratio']) { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+  .nl .sn-select { max-width: 200px; } .nl-tabs a { padding: 0.75rem 0.8rem; }
+}
+.nl .sn-pick { border-radius: 0; }

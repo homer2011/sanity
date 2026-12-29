@@ -130,7 +130,7 @@ export default function Teams() {
       getTeamMembers(selectedEventId),
       getBoard(selectedEventId),
       getTileItems(selectedEventId),
-      getBossItems(),
+      getBossItems(selectedEventId),
       getBossEhb(selectedEventId),
       getRsnKc(selectedEventId),
       getDrops(selectedEventId),

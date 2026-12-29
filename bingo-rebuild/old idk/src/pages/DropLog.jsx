@@ -51,7 +51,7 @@ export default function DropLog() {
       getBoard(selectedEventId),
       getTeamMembers(selectedEventId),
       getTeams(selectedEventId),
-      getBossItems(),
+      getBossItems(selectedEventId),
       loadBoardMeta(selectedEventId),
     ])
       .then(([d, ti, b, m, t, bi, bm]) => {

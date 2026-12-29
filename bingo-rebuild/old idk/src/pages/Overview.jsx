@@ -265,7 +265,7 @@ export default function Overview() {
       getDrops(selectedEventId),
       getBoard(selectedEventId),
       getTileItems(selectedEventId),
-      getBossItems(),
+      getBossItems(selectedEventId),
       loadBoardMeta(selectedEventId),
     ])
       .then(([t, m, k, e, map, d, b, ti, bi, bm]) => {
