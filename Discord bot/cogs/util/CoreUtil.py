@@ -41,20 +41,29 @@ if dotenv_path.exists():
 else:
     print(f"Warning: {dotenv_path} not found.")
 
+# TEST_MODE=1 in botsetup.env starts your own test bot. Without that line it is the live bot.
+TEST_MODE = (os.getenv("TEST_MODE") or "").strip().lower() in ("1", "true", "yes", "on")
+
 # Access your API keys
 backblaze_key_id = os.getenv("backblaze_key_id")
 backblaze_key = os.getenv("backblaze_key")
 
 
 ##backblaze connection
-info = b2.InMemoryAccountInfo()
-b2_api = b2.B2Api(info)
-application_key_id = backblaze_key_id
-application_key = backblaze_key
-b2_api.authorize_account("production", application_key_id, application_key)
-bucket = b2_api.get_bucket_by_id("22de363e576fe41884a10114")
+if TEST_MODE and not (backblaze_key_id and backblaze_key):
+    bucket = None  # a test bot works without: pictures keep their Discord address
+    print("TEST MODE: no Backblaze keys, pictures are not saved.")
+else:
+    info = b2.InMemoryAccountInfo()
+    b2_api = b2.B2Api(info)
+    application_key_id = backblaze_key_id
+    application_key = backblaze_key
+    b2_api.authorize_account("production", application_key_id, application_key)
+    bucket = b2_api.get_bucket_by_id("22de363e576fe41884a10114")
 
 async def uploadfile(url, filename):
+    if bucket is None:
+        return url
     icon = requests.get(url)
     bytes = BytesIO(icon.content)
     readable = bytes.read()

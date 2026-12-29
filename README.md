@@ -35,7 +35,7 @@ The website and the bingo site can be worked on without a database: they read th
 
 Keys and passwords are read from two files that must never be committed. Next to each is an example without values: `botsetup.env.example` and `flask.env.example`.
 
-`Discord bot/botsetup.env`: `live_disc_api`, `test_disc_api`, `db_password`, `mysql_user`, `mysql_pw`, `db_connection_ip`, `backblaze_key_id`, `backblaze_key`, `WOM_API_KEY` (WiseOldMan, optional), `imgur_client_id` (optional)
+`Discord bot/botsetup.env`: `TEST_MODE` and `TEST_SERVER_ID` (only for a test bot), `live_disc_api`, `test_disc_api`, `db_password`, `mysql_user`, `mysql_pw`, `db_connection_ip`, `backblaze_key_id`, `backblaze_key`, `WOM_API_KEY` (WiseOldMan, optional), `imgur_client_id` (optional)
 
 `flaskappfolder/flask.env`: `flaskuser`, `flaskpassword`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_REDIRECT_URI`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`, `COUNCIL_ROLE_IDS`, `SECRET_KEY`, `WOM_API_KEY` (optional)
 

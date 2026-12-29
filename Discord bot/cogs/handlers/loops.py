@@ -13,7 +13,7 @@ from cogs.commands import admin
 from cogs.commands.admin import datetime_to_string
 from cogs.commands.dropSubmit import getDisplayNameFromListOfuserIDs
 from cogs.handlers.diaryHandler import checkUserDiary
-from cogs.handlers.DatabaseHandler import get_all_ranks, get_all_users, updateUserRank, mycursor, getUserData, db, \
+from cogs.handlers.DatabaseHandler import SANITY_GUILD_ID, get_all_ranks, get_all_users, updateUserRank, mycursor, getUserData, db, \
     insert_Point_Tracker, db_user, updatersn, \
     getUserData, get_all_active_users, get_channel, insert_audit_Logs, fetchranksGracePeriod, update_user_points, \
     insert_Point_Tracker, turnListOfIds_into_names, add_user_todb, bingoModeCheck, get_all_inactive_users, BOT_HEADERS
@@ -1328,7 +1328,7 @@ class Loops(commands.Cog):
     def __init__(self, bot):
         self.client = bot
 
-    @discord.slash_command(guild_ids=[301755382160818177], name="checkrank",
+    @discord.slash_command(guild_ids=[SANITY_GUILD_ID], name="checkrank",
                            description="checkrank test")
     async def checkrank(self, ctx, membercheck: discord.Member, rankidcheck: int):
 

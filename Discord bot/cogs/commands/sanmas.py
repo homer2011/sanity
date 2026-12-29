@@ -6,13 +6,13 @@ from discord.ext import commands, tasks, pages
 from discord.ext.commands import has_any_role
 
 from bot import bot
-from ..handlers.DatabaseHandler import mycursor, db, get_adminCommands_roles
+from ..handlers.DatabaseHandler import mycursor, db, get_adminCommands_roles, SANITY_GUILD_ID
 from ..util.CoreUtil import keep_running
 
 print("Bot loading sanmas cog")
 
 # --- Sanmas 2026 configuration -------------------------------------------------
-SANMAS_GUILD_ID = 301755382160818177
+SANMAS_GUILD_ID = SANITY_GUILD_ID
 SANMAS_CHANNEL_ID = 1581007375610023967
 SANMAS_ROLE_ID = 1581009194339803156
 

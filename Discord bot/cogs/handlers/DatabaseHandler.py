@@ -1,6 +1,6 @@
 from discord.ext import commands
 from discord import Embed
-from ..util.CoreUtil import format_thousands
+from ..util.CoreUtil import format_thousands, TEST_MODE
 import mysql.connector
 from mysql.connector import Error
 from math import ceil
@@ -35,8 +35,8 @@ if not db_password:
 api_key_wom = (os.getenv("WOM_API_KEY") or "").strip()  # optional: WiseOldMan works without a key too, only slower
 BOT_HEADERS = {"User-Agent": "SanityDiscordBot/1.0"}  # tells WiseOldMan and the OSRS Wiki who is asking
 
-def STARTup(test):  # setting
-    if test == 1:  # if 2 = test
+def STARTup():  # live bot, or your own test bot with TEST_MODE=1 in botsetup.env
+    if not TEST_MODE:
         db_user = "admin"
         token = live_api_key
         testingservers = [305380209366925312, 301755382160818177] #sanity 301755382160818177
@@ -44,8 +44,12 @@ def STARTup(test):  # setting
     else:
         db_user = "root"
         token = test_api_key  # TWITCH BOT REAL #april_fools test'
-        testingservers = [305380209366925312] #[783483960889966613, 305380209366925312, 989596371931787265, 1123061497388597300]
+        server = (os.getenv("TEST_SERVER_ID") or "305380209366925312").strip()
+        if not token or not server.isdigit():
+            raise SystemExit("TEST MODE: fill in test_disc_api and TEST_SERVER_ID (only numbers) in botsetup.env.")
+        testingservers = [int(server)]
         bot_prefix = "¤"
+        print(f"TEST MODE: commands go to server {server}, database user {db_user}")
 
     return db_user, token, testingservers, bot_prefix
 
@@ -64,7 +68,8 @@ def create_server_connection(host_name, user_name, user_password, database_name=
 
     return connection
 
-db_user, token, testingservers, bot_prefix = STARTup(1)
+db_user, token, testingservers, bot_prefix = STARTup()
+SANITY_GUILD_ID = testingservers[0] if TEST_MODE else 301755382160818177  # for commands that are only for Sanity's own server
 #db = create_server_connection(f"{db_connection_ip}", f"{mysql_user}", f"{mysql_pw}") #change this
 db = create_server_connection("localhost", db_user, db_password)
 

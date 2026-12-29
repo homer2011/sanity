@@ -14,19 +14,12 @@ bot = bridge.Bot(command_prefix=f'{bot_prefix}', intents=intents)
 
 #bot.load_extension("cogs.handlers.DatabaseHandler")
 
-if bot_prefix == "!":
-    for path, subdirs , files in os.walk("./cogs"): #load the cog files
-        for name in files:
-            if os.path.join(path, name).endswith(".py"):
-                #print({path.split('/')[-1]})
-                #print(f"cogs.{path.split(chr(92))[1]}.{name[:-3]}")
-                if not f"cogs.{path.split('/')[-1]}.{name[:-3]}" == "cogs.handlers.DatabaseHandler":
-                    bot.load_extension(f"cogs.{path.split('/')[-1]}.{name[:-3]}")
-else: #run local
-    for path, subdirs, files in os.walk("./cogs"):  # load the cog files
-        for name in files:
-            if os.path.join(path, name).endswith(".py"):
-                bot.load_extension(f"cogs.{path.split(chr(92))[1]}.{name[:-3]}")
+for path, subdirs, files in os.walk("./cogs"):  # load the cog files, on Linux and Windows
+    for name in files:
+        if name.endswith(".py"):
+            extension = f"cogs.{os.path.basename(path)}.{name[:-3]}"
+            if extension != "cogs.handlers.DatabaseHandler":
+                bot.load_extension(extension)
 
 print("LOADED COGS")
 

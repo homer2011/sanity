@@ -11,7 +11,7 @@ Everybody in the clan is welcome to help. You don't need access to the server or
 | Main website, `website-new` | Nothing to set up | A browser |
 | Bingo site, `bingo-rebuild/old idk` | Easy | Node.js 18 or newer |
 | API, `flaskappfolder` | Medium | Python 3.8 and MySQL |
-| Discord bot, `Discord bot` | Hard | The same, your own Discord test server and a Backblaze account |
+| Discord bot, `Discord bot` | Medium | The same, and your own Discord bot and test server |
 | RuneLite plugin | See [its own repository](https://github.com/homer2011/sanity-submissions) | Java 11 |
 
 What the live server runs is in the [README](README.md#requirements). Code that goes live has to work there.
@@ -64,12 +64,23 @@ How the tables fit together is in [docs/DATABASE.md](docs/DATABASE.md).
 
 ## Discord bot
 
-The bot starts as the live bot at the moment. For your own test bot:
+With `TEST_MODE=1` the bot starts as your own test bot, never as the live one.
 
-1. Copy `Discord bot/botsetup.env.example` to `Discord bot/botsetup.env`. Fill in `test_disc_api`, `db_password` and the two Backblaze keys: the bot doesn't start without them.
-2. In `cogs/handlers/DatabaseHandler.py`, change `STARTup(1)` to `STARTup(2)` and put the ID of your own server in the second `testingservers`. **Don't commit this.** It then uses `test_disc_api` and the database user `root`.
+1. Load the database as described above. Test mode uses the database user `root`.
+2. Make a bot at https://discord.com/developers/applications, turn on the three "Privileged Gateway Intents", and invite it to your own test server with the scopes `bot` and `applications.commands`.
+3. Copy `Discord bot/botsetup.env.example` to `Discord bot/botsetup.env`. Fill in `test_disc_api`, `TEST_SERVER_ID` and `db_password`. The rest can stay empty.
+4. Start it:
 
-Many channel and role IDs are written in the code, so a part of the commands only works in the clan's own server. Say in your pull request what you could not test.
+   ```sh
+   cd "Discord bot"
+   python -m pip install -r requirements.txt
+   python bot.py
+   ```
+
+It should print `TEST MODE` first. The commands show up in your own server, and text commands start with `¤`.
+Without Backblaze keys pictures are not saved: they keep their Discord address, which stops working after a while.
+
+Some channel, role and emoji IDs are written in the code, and the channels in the test data are made up (table `channels`). So a part of the commands and the timed tasks only work in the clan's own server, and print an error in yours. Say in your pull request what you could not test.
 
 ## Sending in a change
 
