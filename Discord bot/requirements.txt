@@ -1,0 +1,18 @@
+# Packages of the bot. The live server runs Python 3.8, so new code has to work there.
+# py-cord and discord.py can not be installed together: both are called "discord".
+py-cord
+aiohttp
+b2sdk
+gspread
+matplotlib
+mysql-connector-python
+numpy
+openpyxl
+# pandas 3 silently breaks the voice hours (VCTracker.py and user.py)
+pandas<3
+Pillow
+python-dateutil
+python-dotenv
+regex
+requests
+urlextract

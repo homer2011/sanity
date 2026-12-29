@@ -1,0 +1,8 @@
+# Packages of flaskApp.py. The live server runs Python 3.8, so new code has to work there.
+flask
+flask-cors
+mysql-connector-python
+python-dotenv
+requests
+# Only on the server:
+# gunicorn

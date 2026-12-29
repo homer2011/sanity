@@ -10,7 +10,7 @@ See `BLUEPRINT.md` for the full reconstruction spec (API reference, data models,
 
 ## Requirements
 
-- Node.js 18+ (not currently installed on this machine — install it first)
+- Node.js 18+
 
 ## Setup
 
@@ -24,9 +24,9 @@ npm install
 npm run dev
 ```
 
-Then open **http://localhost:5173/bingo/** (the app uses a `/bingo` basename to match production).
+Then open the address it shows, normally **http://localhost:5173/**.
 
-The dev server proxies `/api` and `/auth` to `http://localhost:5000`, so run the Flask backend locally on port 5000 (or edit `vite.config.js`).
+The dev server sends `/api` and `/auth` to the live site, so you need no backend. To use your own, change both targets in `vite.config.js` to `http://localhost:5000`.
 
 ## Build for production
 
