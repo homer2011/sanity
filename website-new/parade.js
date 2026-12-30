@@ -328,7 +328,7 @@ return async function (box, { THREE, parse, still }) {
     gl.dispose(); gl.forceContextLoss();
   };
 
-  const say = () => { const n = all.length; $(".par-l", box).textContent = `${n} ${n === 1 ? "member" : "members"} in their own gear`; cv.setAttribute("aria-label", `${n} members of Sanity walk by in their own gear`); };
+  const say = () => cv.setAttribute("aria-label", `${all.length} members of Sanity walk by in their own gear`);
   (async () => {
     try { for await (const c of feed) { if (gone || !box.isConnected) return close(); try { await join(c); } catch (e) { console.warn("The character of " + c.name + " could not be drawn", e); continue; } tint(); say(); if (!on) draw(); } } catch (e) { console.warn(e); }
     if (!all.length && box.isConnected) { close(); box.outerHTML = PHOTO; }

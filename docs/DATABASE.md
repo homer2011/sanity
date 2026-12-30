@@ -169,13 +169,15 @@ Other tables in `sanity2`:
 | `buddydaily`, `userdaily`, `vcmonthstats` | Daily and monthly totals made from the three above. The API reads `userdaily` for the player of the month. `buddydaily` is **private**: never show who was in voice with whom | see `BuddyTracker.py` |
 | `deathTable` | Deaths in the game | `msgID`, `time`, `rsn` |
 | `sanmaschallenges` | December challenges | see `Discord bot/sanmas_setup.sql` |
-| `runeprofile_copies` | Copies of RuneProfile, also the characters of the parade on the front page. `flaskApp.py` renews every member's account at least once a day. Can always be emptied | see `flaskappfolder/runeprofile_schema.sql` |
+| `runeprofile_copies` | Copies of RuneProfile. Can always be emptied | see `flaskappfolder/runeprofile_schema.sql` |
 | `vcTypes` | Name of each `vctracker.status` number, see below | `id`, `action` |
 | `bingoboard`, `personalbests_users`, `new_table` | Leftovers, not used by the code | |
 
 `auditlogs` keeps the rank numbers of that day, and the ranks got other numbers in April 2026 (3 was Advanced, now it is Member). `rankLog()` in `website-new/calc.js` knows which number was which rank.
 
 `vctracker.status`: 1 joins, 9 leaves, 2 and 3 mute on and off, 4 and 5 stream on and off, 6 and 7 video on and off, 8 another channel, 10 and 11 deafened on and off.
+
+`runeprofile_copies` also has the characters of the parade on the front page. `flaskApp.py` renews the copy of every member's account at least once a day, one every 4 minutes.
 
 In the code but not in the live database: `dairies` (the diary list addresses in `flaskApp.py`) and `sanitybirthdays`. What uses them gives an error.
 
