@@ -176,8 +176,7 @@ const avatars = () => api("/discordProfileUrl", 60).then((l) => { const m = Obje
 // The picture shows when the parade can't: no answer, no saved characters, or a browser without 3D
 const PHOTO = `<section class="photo"><img src="${LIVE}/icons/homepage.png" alt="Sanity members together in the game" loading="lazy"></section>`;
 const PARADE = `<section class="parade" data-parade><div class="par-v"><a class="par-n" hidden></a></div>
-  <div class="wrap par-t" hidden><span class="rp-more"><button aria-describedby="rp-par">Not in the parade <i aria-hidden="true">?</i></button><span class="rp-box" id="rp-par" role="tooltip"><b>Walk along with your own character</b><span>1. Install <b>RuneProfile</b> from the Plugin Hub in RuneLite and log in.</span><span>2. Open your collection log and click the RuneProfile button in it.</span><span>3. Open the RuneProfile panel and click Update Player Model.</span><span>4. Open your profile on this site. If you don't, it can take a day.</span><a href="https://www.runeprofile.com/info/guide" target="_blank" rel="noopener">RuneProfile guide</a></span></span>
-  <div class="seg small par-p" role="group" aria-label="Background"></div><button class="par-s" hidden></button></div></section>`;
+  <div class="wrap par-t" hidden><div class="seg small par-p" role="group" aria-label="Background"></div><button class="par-s" hidden></button></div></section>`;
 function home() {
   const [y, m, d] = bestMonth(), mn = month.format(d), rank = gained("ehb", y, m, 2);
   main.innerHTML = `<h1 class="vh">Sanity</h1><div id="next"></div>

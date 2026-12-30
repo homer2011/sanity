@@ -7,6 +7,7 @@
 const parade = (() => {
 
 /* ---------- Backgrounds ---------- */
+const START = "wild"; // the one everybody sees first
 // ground and path: colours. haze: what far things fade to. tint: colour of the light on the characters.
 // bits: snow, sparks and so on: [how many, colour, size, speed sideways, speed up]
 const PLACES = {
@@ -221,7 +222,7 @@ return async function (box, { THREE, parse, still }) {
   cam.position.set(0, 1.75, 9.5); cam.lookAt(0, 1.22, -1); cam.updateMatrixWorld();
 
   /* The background is drawn once, as a picture. Only the characters are drawn again and again. */
-  const ids = Object.keys(PLACES), built = {}; let now = ids[Math.random() * ids.length | 0], back = null, W = 0, H = 0;
+  const ids = Object.keys(PLACES), built = {}; let now = START, back = null, W = 0, H = 0;
   const horizon = () => { const v = new THREE.Vector3(0, 0, -62).project(cam); return (1 - v.y) / 2; };
   const place = (id) => built[id] ??= (() => { const R = rng(ids.indexOf(id) * 71 + 9), s = sculptor(THREE, PLACES[id], R), sc = new THREE.Scene(); floor(s, R, PLACES[id]); PLACES[id].build(s, R); sc.add(s.mesh()); return sc; })();
   const paint = (fade) => {
@@ -265,7 +266,7 @@ return async function (box, { THREE, parse, still }) {
 
   /* Drawing */
   const wide = (z) => (9.5 - z) * Math.tan(Math.PI / 18) * cam.aspect, v = new THREE.Vector3();
-  let on = !still, seen = true, picked = null, mouse = null, last = 0, raf = 0, since = 0, chosen = false, gone = false;
+  let on = !still, seen = true, picked = null, mouse = null, last = 0, raf = 0, gone = false;
   const spot = (w, y) => { v.set(w.g.position.x, y, w.g.position.z).project(cam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; };
   const find = (x, y) => { let best = null; for (const w of all) { if (!w.g.visible) continue; const [X, top] = spot(w, w.h), [, low] = spot(w, 0), r = (low - top) * 0.2; if (Math.abs(X - x) < r && y > top - 8 && y < low + 6 && (!best || w.row < best.row)) best = w; } return best; };
   const label = () => {
@@ -298,8 +299,8 @@ return async function (box, { THREE, parse, still }) {
   /* Buttons */
   const seg1 = $(".par-p", box), btn = $(".par-s", box);
   seg1.innerHTML = ids.map((id) => `<button data-p="${id}">${PLACES[id].name}</button>`).join("");
-  const show = (id) => { now = id; since = 0; for (const b of seg1.children) b.setAttribute("aria-pressed", b.dataset.p === id); tint(); if (W) { paint(true); draw(); } };
-  seg1.onclick = (e) => { const b = e.target.closest("button"); if (b) { chosen = true; show(b.dataset.p); } };
+  const show = (id) => { now = id; for (const b of seg1.children) b.setAttribute("aria-pressed", b.dataset.p === id); tint(); if (W) { paint(true); draw(); } };
+  seg1.onclick = (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.p); };
   const text = () => { btn.textContent = on ? "Pause" : "Walk"; btn.hidden = false; };
   btn.onclick = () => { on = !on; text(); }; text();
   $(".par-t", box).hidden = false;
@@ -315,10 +316,8 @@ return async function (box, { THREE, parse, still }) {
   const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; }); io.observe(view);
   const tick = (t) => {
     raf = requestAnimationFrame(tick);
-    const real = (t - last) / 1000, d = Math.min(0.06, real); if (d < 0.015) return; last = t;
+    const d = Math.min(0.06, (t - last) / 1000); if (d < 0.015) return; last = t;
     if (!seen || !on || !all.length) return;
-    // Another background now and then, until somebody chooses one
-    since += Math.min(1, real); if (!chosen && since > 25) show(ids[(ids.indexOf(now) + 1) % ids.length]);
     draw(d, t / 1000);
   };
   raf = requestAnimationFrame(tick);
