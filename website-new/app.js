@@ -142,7 +142,7 @@ const lastCard = (el) => fill(el, lastEvent(), (E) => {
 });
 const momCard = (el) => fill(el, api("/miscroles"), (l) => {
   const x = l.find((r) => r.roleName === "motm"), u = x && userOf(x.displayName); if (!x) return el.remove();
-  el.innerHTML = `<section class="mom"><p>Member of the month</p>${ava(x.displayName)}<h2>${who(x.displayName)}${flag(u)}</h2>${u ? `<p class="mom-r">${rankIcon(u.rank_name)}${esc(cap(u.rank_name))}, ${num(+u.points || 0)} points</p>` : ""}<span>Chosen by the council</span></section>`; avatars();
+  el.innerHTML = `<section class="mom"><p>Member of the month</p>${ava(x.displayName)}<h2>${who(x.displayName)}${flag(u)}</h2>${u ? `<p class="mom-r">${rankIcon(u.rank_name)}${esc(cap(u.rank_name))}, ${num(+u.points || 0)} points</p>` : ""}</section>`; avatars();
 });
 const ACT = {
   drop: (a) => [`received <b>${esc(a.what)}</b>`, gp(a.v)],
@@ -172,7 +172,7 @@ const bestMonth = () => { const d = new Date(); if (d.getUTCDate() < 8) d.setUTC
 const ava = (n) => `<span class="ava" data-i="${esc([...String(n)][0]?.toUpperCase() || "?")}" data-ava="${esc(n)}"></span>`;
 const avatars = () => api("/discordProfileUrl", 60).then((l) => { const m = Object.fromEntries(l.map((x) => [x.displayName, x.discordProfileImageUrl])); $$("[data-ava]").forEach((e) => { const u = m[nameOf(e.dataset.ava)]; e.removeAttribute("data-ava"); if (u) e.innerHTML = `<img src="${esc(u.replace(/([?&]size=)\d+/, "$1128"))}" alt="" loading="lazy" onerror="this.remove()">`; }); }).catch(() => {});
 function home() {
-  const [y, m, d] = bestMonth(), mn = month.format(d), rank = gained("ehb", y, m);
+  const [y, m, d] = bestMonth(), mn = month.format(d), rank = gained("ehb", y, m, 2);
   main.innerHTML = `<h1 class="vh">Sanity</h1><div id="next"></div>
   <div class="wrap duo"><div id="last"></div><div id="motm"></div></div>
   <section class="band"><div class="wrap cols"><section id="act"></section>
@@ -181,12 +181,12 @@ function home() {
   <section class="photo"><img src="${LIVE}/icons/homepage.png" alt="Sanity members together in the game" loading="lazy"></section>`;
   nextBar($("#next")); lastCard($("#last")); momCard($("#motm")); activity($("#act"));
   fill($("#ehb"), rank, (l, el) => { el.innerHTML = l.length ? barList(l.slice(0, 5), dec) : '<p class="note">Nothing yet this month.</p>'; });
-  fill($("#potm"), rank.then(async (l) => l[0] && [l[0], (await gainedBosses(l[0].ac, y, m)).slice(0, 3)]), (x, el) => {
-    if (!x) return el.remove();
-    const [p, B] = x, [gb, gf] = scene("dawn", 3, 1600, 560, 0.2);
-    el.innerHTML = `<section class="potm">${gb}${gf}<div class="wrap potm-in"><div class="potm-txt"><p class="lead">Player of the month</p><h2 class="huge">${who(p.name)}</h2><p class="big">${dec(p.v)}<span>EHB in ${mn}${p.ac.length > 1 ? `, ${p.ac.map(esc).join(" and ")} together` : ""}</span></p></div>
-      <div class="model" data-model="${esc((userOf(p.name)?.rsns || p.ac).join("|"))}"><p class="model-note">Loading character</p><button class="model-pause" hidden></button></div>
-      <ul class="mini">${B.map((b) => `<li>${ico(bossIcon(b.m))}<div><b>${num(b.kc)}</b><span>${esc(bossName(b.m))}</span></div></li>`).join("")}</ul></div></section>`;
+  fill($("#potm"), playerOfMonth(y, m), ({ voice, list: [p] }, el) => {
+    if (!p) return el.remove();
+    const [gb, gf] = scene("dawn", 3, 1600, 560, 0.2);
+    el.innerHTML = `<section class="potm">${gb}${gf}<div class="wrap potm-in"><div class="potm-txt"><p class="lead">Player of the month</p><h2 class="huge">${who(p.name)}</h2><p class="big">${num(Math.round(p.score))}<span>of 100 points in ${mn}</span></p><p class="potm-how">Half is Discord: messages${voice ? " and time in voice with others" : ""}. Half is in the game: mostly drops with clan members, and some EHB.</p></div>
+      <div class="model" data-model="${esc((userOf(p.name)?.rsns || [p.name]).join("|"))}"><p class="model-note">Loading character</p><button class="model-pause" hidden></button></div>
+      <ul class="mini">${[["messages", p.messages, "messages"], voice && ["voiceHours", Math.round(p.voiceHours), "hours in voice with others"], ["dropPoints", p.clanDrops, p.clanDrops === 1 ? "drop with clan members" : "drops with clan members"], ["ehb", Math.round(p.ehb), "EHB"]].filter(Boolean).map(([k, v, t]) => `<li><b>${num(v)}</b><span>${t}</span><span class="track thin"><i style="width:${p.share[k] * 100}%"></i></span></li>`).join("")}</ul></div></section>`;
   });
 }
 function eventsPage() {

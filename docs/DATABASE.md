@@ -166,7 +166,7 @@ Other tables in `sanity2`:
 | `loggedmsgs` | **Private.** Discord messages. Only show counts, never the text | `messageID`, `authorID`, `messageChan`, `guildID`, `messageContent`, `datetimeMSG` (UTC) |
 | `msgreplies` | **Private.** Who replied to whom | `messageID`, `authorID`, `repliedToID`, `datetimeMSG` |
 | `vctracker` | **Private.** Joining, leaving and muting in voice channels | `userId`, `channelId`, `status`, `datetime` |
-| `buddydaily`, `userdaily`, `vcmonthstats` | Daily and monthly totals made from the three above | see `BuddyTracker.py` |
+| `buddydaily`, `userdaily`, `vcmonthstats` | Daily and monthly totals made from the three above. The API reads `userdaily` for the player of the month (needs `GRANT SELECT`). `buddydaily` is **private**: never show who was in voice with whom | see `BuddyTracker.py` |
 | `deathTable` | Deaths in the game | `msgID`, `time`, `rsn` |
 | `sanmaschallenges` | December challenges | see `Discord bot/sanmas_setup.sql` |
 | `runeprofile_copies` | Copies of RuneProfile. Can always be emptied | see `flaskappfolder/runeprofile_schema.sql` |

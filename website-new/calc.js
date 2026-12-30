@@ -41,16 +41,25 @@ function nextRanks(u, ranks) {
 const enc = encodeURIComponent;
 const monthRange = (y, m) => { const a = new Date(Date.UTC(y, m, 1)), b = new Date(Math.min(Date.UTC(y, m + 1, 1), new Date().setUTCHours(24, 0, 0, 0))); return `startDate=${a.toISOString()}&endDate=${b.toISOString()}`; };
 // Gained by everybody in a month, main and alts together
-const gained = (metric, y, m) => Promise.all([wom(`/groups/${GROUP}/gained?metric=${metric}&${monthRange(y, m)}&limit=50`), users()]).then(([l]) => {
+const gained = (metric, y, m, pages = 1) => Promise.all([users(), ...Array.from({ length: pages }, (_, i) => wom(`/groups/${GROUP}/gained?metric=${metric}&${monthRange(y, m)}&limit=50${i ? "&offset=" + i * 50 : ""}`))]).then(([, ...l]) => {
   const o = {};
-  for (const r of l) if (r.data.gained > 0) { const n = nameOf(r.player.displayName), e = o[n] ??= { name: n, v: 0, ac: [] }; e.v += r.data.gained; e.ac.push(r.player.displayName); }
+  for (const r of l.flat()) if (r.data.gained > 0) { const n = nameOf(r.player.displayName), e = o[n] ??= { name: n, v: 0, ac: [] }; e.v += r.data.gained; e.ac.push(r.player.displayName); }
   return Object.values(o).sort((a, b) => b.v - a.v);
 });
-const gainedBosses = async (ac, y, m) => {
-  const o = {};
-  for (const d of await Promise.all(ac.map((a) => missing(wom(`/players/${enc(a)}/gained?${monthRange(y, m)}`))))) for (const [k, b] of Object.entries(d?.data.bosses || {})) if (b.kills.gained > 0) { const e = o[k] ??= { m: k, kc: 0, h: 0 }; e.kc += b.kills.gained; e.h += Math.max(0, b.ehb.gained); }
-  return Object.values(o).sort((a, b) => b.h - a.h);
-};
+/* Player of the month: half Discord, half in the game. Every part is compared with the best member
+   of the month. The square root keeps one extreme number from deciding everything: half as much as
+   the best still gives 71% of the points. Without voice totals, messages count for all of Discord. */
+const POTM = { messages: 25, voiceHours: 25, dropPoints: 35, ehb: 15 };
+function potmScores(d, ehb) {
+  const W = d.voice ? POTM : { ...POTM, messages: POTM.messages + POTM.voiceHours, voiceHours: 0 }, E = Object.fromEntries(ehb.map((r) => [r.name, r.v]));
+  const L = d.members.map((x) => ({ ...x, name: x.displayName, ehb: E[x.displayName] || 0 })), best = {};
+  for (const k in W) best[k] = Math.max(1, ...(k === "ehb" ? ehb.map((r) => r.v) : L.map((x) => x[k])));
+  for (const x of L) { x.share = {}; x.score = 0; for (const k in W) { x.share[k] = x[k] / best[k]; x.score += W[k] * Math.sqrt(x.share[k]); } }
+  // At least one drop with another clan member is needed, unless nobody has one yet
+  const ok = L.filter((x) => x.clanDrops);
+  return (ok.length ? ok : L).sort((a, b) => b.score - a.score);
+}
+const playerOfMonth = (y, m) => Promise.all([api(`/monthactivity?month=${y}-${String(m + 1).padStart(2, "0")}`), gained("ehb", y, m, 2)]).then(([d, e]) => ({ voice: d.voice, list: potmScores(d, e) }));
 
 /* ---------- Recent activity ---------- */
 async function activityList() {
