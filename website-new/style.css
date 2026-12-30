@@ -222,6 +222,7 @@ select, .in { min-height: 44px; padding: 0 .9rem; background: var(--pan2); color
 
 /* Member icons are round; items, bosses and tiles stay square */
 .ava, .ava img { border-radius: 50%; }
+.iron { width: auto; height: 26px; margin: -6px .35rem -6px .1rem; vertical-align: middle; image-rendering: pixelated; filter: brightness(1.5); }
 .flag { display: inline-block; width: 22px; height: auto; margin-left: .55rem; vertical-align: -2px; } .rk .flag { width: 30px; margin: 0 .7rem 0 0; }
 .bingo-l { margin-top: 1.4rem; }
 
