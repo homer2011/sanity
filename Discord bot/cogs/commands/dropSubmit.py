@@ -28,6 +28,14 @@ def getSetupValue(search:str):
         SetupValue = 0
     return SetupValue
 
+def getDropPoints(drop_value : int, split_count : int, is_trial : bool, trial_count : int, cap : int):
+    """Points one person gets for a drop. The Discord post and the payout both use this, so they always match.
+    A member gets double with a trial in the team, a trial only with another trial. Doubles first, then rounds up."""
+    share = drop_value / split_count
+    if trial_count > (1 if is_trial else 0):
+        share = share * 2
+    return min(cap, math.ceil(share))
+
 def getUserFromDisplayName(name:str):
     mycursor.execute(
         f"select * from sanity2.users where displayName = '{name}'"
@@ -271,55 +279,18 @@ class submissionAcceptor(View):  # for council / drop acceptors etc in #posted-d
             else:
                 trial_count = submissionTable[0][2].count("*")
 
-            if bingoVal == 2: #LEAGUES
-                for member in participants:
-                    leaguePointsGained = getLeaguePointGain(member.replace("*",""))
-                    if member.endswith("*"): #is trial
-                        if trial_count > 1: # 2trials
-                            member_id = int(member.replace("*",""))
-                            point_gain = min(cap_trial, math.ceil((drop_value / (len(participants)+non_clannies) * 2)))
-                        else:
-                            member_id = int(member.replace("*", ""))
-                            point_gain = min(cap_trial, math.ceil((drop_value / (len(participants) + non_clannies))))
-                    else:
-                        if "*" in submissionTable[0][2] and trial_count > 0:
-                            member_id = int(member)
-                            point_gain = min(cap_member, math.ceil((drop_value / (len(participants)+non_clannies)) * 2))
-                        else:
-                            member_id = int(member)
-                            point_gain = min(cap_member, math.ceil((drop_value / (len(participants) + non_clannies))))
+            split_count = len(participants) + non_clannies
+            for member in participants:
+                is_trial = member.endswith("*")
+                member_id = int(member.replace("*", ""))
+                point_gain = getDropPoints(drop_value, split_count, is_trial, trial_count, cap_trial if is_trial else cap_member)
 
-                    #adapt points to cap at 500
-                    if leaguePointsGained >= 500: #cap at 500
-                        point_gain = 0
-                    else:
-                        points_to_cap = 500-leaguePointsGained
-                        point_gain = min(points_to_cap,point_gain)
+                if bingoVal == 2: #LEAGUES: at most 500 points in total
+                    leaguePointsGained = getLeaguePointGain(member_id)
+                    point_gain = max(0, min(500 - leaguePointsGained, point_gain))
 
-
-                    insert_Point_Tracker(member_id, point_gain, now, f"{drop_name},{drop_value},{(len(participants) + non_clannies)}", submissionId)
-                    update_user_points(member_id,point_gain)
-
-
-
-            else: # IF NOT LEAGUES
-                for member in participants:
-                    if member.endswith("*"): #is trial
-                        if trial_count > 1: # 2trials
-                            member_id = int(member.replace("*",""))
-                            point_gain = min(cap_trial, math.ceil((drop_value / (len(participants)+non_clannies) * 2)))
-                        else:
-                            member_id = int(member.replace("*", ""))
-                            point_gain = min(cap_trial, math.ceil((drop_value / (len(participants) + non_clannies))))
-                    else:
-                        if "*" in submissionTable[0][2] and trial_count > 0:
-                            member_id = int(member)
-                            point_gain = min(cap_member, math.ceil((drop_value / (len(participants)+non_clannies)) * 2))
-                        else:
-                            member_id = int(member)
-                            point_gain = min(cap_member, math.ceil((drop_value / (len(participants) + non_clannies))))
-                    insert_Point_Tracker(member_id, point_gain, now, f"{drop_name},{drop_value},{(len(participants) + non_clannies)}", submissionId)
-                    update_user_points(member_id,point_gain)
+                insert_Point_Tracker(member_id, point_gain, now, f"{drop_name},{drop_value},{split_count}", submissionId)
+                update_user_points(member_id,point_gain)
 
             insert_audit_Logs(interaction.user.id,7,now,f"{drop_name}:{drop_value}",submissionTable[0][2])
 
@@ -491,7 +462,6 @@ class submissionButtons(View):  # button for user
         ############ calculate points to give
         #############################################################################
         num_split_players = len(clannies_list) + non_clannies
-        base_split_amount = math.ceil(drop_value / num_split_players)
 
         #### trial bonus - check if any trials
         mycursor.execute(
@@ -509,18 +479,6 @@ class submissionButtons(View):  # button for user
         else:
             number_of_trials = len(sql_trial_list)
 
-        #multiplier for 1 trial in raid
-        if number_of_trials > 0:
-            trial_multiplied_amount = base_split_amount * 2
-        else:
-            trial_multiplied_amount = base_split_amount
-
-        #double points for multiple trials
-        if number_of_trials > 1:
-            trial_multiplier = 2
-        else:
-            trial_multiplier = 1
-
         embed_message = ""
         sql_message = []
 
@@ -532,7 +490,7 @@ class submissionButtons(View):  # button for user
             if int(clannie_id) in trial_id_list and drop_name != "Diary Carry":  # user is trial
                 # print(f"{clannie_id} is a trial")
                 cap = trial_point_cap
-                points = min(base_split_amount*trial_multiplier, cap)
+                points = getDropPoints(drop_value, num_split_players, True, number_of_trials, cap)
 
                 if multiplyPoints > 1:
                     embed_message += f"<@{clannie_id}>(trial)+`{points}` (x{multiplyPoints})"
@@ -542,7 +500,7 @@ class submissionButtons(View):  # button for user
 
             else:
                 cap = point_cap
-                points = min(trial_multiplied_amount, cap)
+                points = getDropPoints(drop_value, num_split_players, False, number_of_trials, cap)
 
                 if multiplyPoints > 1:
                     embed_message += f"<@{clannie_id}>+`{points}` (x{multiplyPoints})"
@@ -712,19 +670,6 @@ class acceptorEditSubmissionModal(Modal):  # modal to edit msg
             number_of_trials = len(sql_trial_list)
 
         num_split_players = len(clannies_list) + int(nonclannies)
-        base_split_amount = math.ceil(int(drop_value) / num_split_players)
-
-        # multiplier for 1 trial in raid
-        if number_of_trials > 0:
-            trial_multiplied_amount = base_split_amount * 2
-        else:
-            trial_multiplied_amount = base_split_amount
-
-        # double points for multiple trials
-        if number_of_trials > 1:
-            trial_multiplier = 2
-        else:
-            trial_multiplier = 1
 
         embed_message = ""
         sql_message = []
@@ -737,14 +682,14 @@ class acceptorEditSubmissionModal(Modal):  # modal to edit msg
             if int(clannie_id) in trial_id_list:  # user is trial
                 # print(f"{clannie_id} is a trial")
                 cap = trial_point_cap
-                points = min(base_split_amount * trial_multiplier, cap)
+                points = getDropPoints(int(drop_value), num_split_players, True, number_of_trials, cap)
 
                 embed_message += f"<@{clannie_id}>(trial)+`{points}` "
                 sql_message.append(f"{clannie_id}*")
 
             else:
                 cap = point_cap
-                points = min(trial_multiplied_amount, cap)
+                points = getDropPoints(int(drop_value), num_split_players, False, number_of_trials, cap)
 
                 embed_message += f"<@{clannie_id}>+`{points}` "
                 sql_message.append(f"{clannie_id}")
