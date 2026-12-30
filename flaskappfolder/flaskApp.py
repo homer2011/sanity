@@ -3526,23 +3526,49 @@ def _load_plugin_bingo(event_id):
         connection.close()
 
 
+def _answer_plugin_bingo(answer):
+    """Answers with what `answer` makes of the board that ?event_id= asks for."""
+    event_id = request.args.get('event_id', type=int)
+    loaded, board = _plugin_bingo_cache.get(event_id, (0, None))
+    if time.time() - loaded >= PLUGIN_BINGO_CACHE_SECONDS:
+        try:
+            board = _load_plugin_bingo(event_id)
+        except mysql.connector.Error as err:
+            print(f"Error fetching plugin bingo: {err}")
+            return jsonify({"error": "Could not load the bingo"}), 500
+        if board is None:
+            return jsonify({"error": "No bingo found"}), 404
+        _plugin_bingo_cache[event_id] = (time.time(), board)
+    return jsonify(answer(board))
+
+
 @app.route('/api/plugin/bingo', methods=['GET'])
 def get_plugin_bingo():
     """The board and every team's progress, read by the Sanity Submissions RuneLite plugin.
     Use ?event_id= for a specific bingo, defaults to the one that is running or was last."""
-    event_id = request.args.get('event_id', type=int)
-    cached = _plugin_bingo_cache.get(event_id)
-    if cached and time.time() - cached[0] < PLUGIN_BINGO_CACHE_SECONDS:
-        return jsonify(cached[1])
-    try:
-        board = _load_plugin_bingo(event_id)
-    except mysql.connector.Error as err:
-        print(f"Error fetching plugin bingo: {err}")
-        return jsonify({"error": "Could not load the bingo"}), 500
-    if board is None:
-        return jsonify({"error": "No bingo found"}), 404
-    _plugin_bingo_cache[event_id] = (time.time(), board)
-    return jsonify(board)
+    return _answer_plugin_bingo(lambda board: board)
+
+
+@app.route('/api/plugin/bingo/teams', methods=['GET'])
+def get_plugin_bingo_teams():
+    """Only the teams, their players and their finished tiles. The plugin asks for this every minute during
+    a bingo, and the whole board is too big for that. Same ?event_id= as above."""
+    return _answer_plugin_bingo(_plugin_bingo_teams)
+
+
+def _plugin_bingo_teams(board):
+    def is_done(tile, team):
+        return team['progress'].get(str(tile['id']), {'value': 0})['value'] >= tile['needed']
+
+    return {
+        'id': board['event']['id'], 'tileCount': board['tileCount'],
+        # The plugin gives every team a colour by this order, so not by who is ahead
+        'teams': [{
+            'id': team['id'], 'name': team['name'], 'names': team['names'],
+            'levelsDone': team['levelsDone'],
+            'done': [{'id': t['id'], 'name': t['name']} for t in board['tiles'] if is_done(t, team)],
+        } for team in sorted(board['teams'], key=lambda team: team['id'])],
+    }
 
 
 @app.route('/api/discordProfileUrl', methods=['GET'])

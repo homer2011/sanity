@@ -35,6 +35,10 @@ PBS_CHANNEL = 743611491638313081
 SAME_DROP_SECONDS = 5 * 60
 REMEMBER_SECONDS = 24 * 60 * 60
 
+# How the plugin noticed players who were not ticked, as staff read it. In raids only the raid itself counts.
+SEEN = {"raid": "Also in the raid", "fight": "Also fighting", "nearby": "Clanmates close by"}
+MAX_NAMES = 8
+
 STATUS_DECLINED = 3
 STATUS_DELETED = 5
 
@@ -122,6 +126,26 @@ def readNumber(data, field, lowest, highest):
     return int(max(lowest, min(highest, value)))
 
 
+def readSeen(data):
+    """({how: [names]}, how many more there were). Only extra information, so a mistake in it never stops a drop."""
+    seen = data.get("seen")
+    if not isinstance(seen, dict):  # versions before 1.20 don't send it
+        return {}, 0
+    names = {how: [readText({"n": n}, "n", 12) for n in seen[how] if isinstance(n, str)][:100]
+             for how in SEEN if isinstance(seen.get(how), list)}
+    more = seen.get("more")
+    return names, more if type(more) is int and 0 < more < 2000 else 0
+
+
+def readKillCount(data):
+    """(boss, count) or None"""
+    kills = data.get("killCount")
+    if not isinstance(kills, dict) or not isinstance(kills.get("name"), str) \
+            or type(kills.get("count")) is not int or not 0 < kills["count"] < 10 ** 7:
+        return None
+    return readText(kills, "name", 60), kills["count"]
+
+
 def readData(raw):
     try:
         data = json.loads(raw.decode("utf-8"))
@@ -147,6 +171,8 @@ def readData(raw):
         clean["value"] = readNumber(data, "value", 0, 9999)
         clean["bingo"] = data.get("bingo") is True  # versions before 1.5 don't send it
         clean["happenedAt"] = readNumber(data, "happenedAt", 0, 10 ** 14) / 1000
+        clean["killCount"] = readKillCount(data)
+        clean["seen"], clean["seenMore"] = readSeen(data)
         if not clean["item"]:
             raise Rejected("The item name is missing.")
     elif clean["type"] == "pb":
@@ -157,6 +183,42 @@ def readData(raw):
     else:
         raise Rejected("The plugin sent something I can't read. Is it up to date?")
     return clean
+
+
+def listNames(names):
+    more = len(names) - MAX_NAMES
+    return ", ".join(names[:MAX_NAMES]) + (f" and {more} more" if more > 0 else "")
+
+
+def seenNotes(data, matched, members):
+    """What staff should know about the team that was ticked, compared with who the game saw"""
+    if not data["seen"]:
+        return []
+    ticked = {rsnKey(name) for name in data["members"]}
+    notes = []
+    for how, label in SEEN.items():
+        clannies = []
+        others = []
+        for name in data["seen"].get(how, []):
+            member = members.get(rsnKey(name))
+            if rsnKey(name) in ticked or member and member[0] in matched:
+                continue
+            if member or how == "nearby":  # the plugin only lists clanmates there
+                clannies.append(member[1] if member else name)
+            else:
+                others.append(name)
+        if clannies:
+            notes.append(f"{label}, not ticked: {listNames(clannies)}")
+        if others:
+            notes.append(f"{label}, not ticked and not in the clan: {listNames(others)}")
+    if data["seenMore"]:
+        notes.append(f"{data['seenMore']} more players were not ticked")
+
+    seen = {rsnKey(name) for names in data["seen"].values() for name in names}
+    notSeen = [name for name in data["members"] if rsnKey(name) not in seen]
+    if notSeen:
+        notes.append(f"Ticked, but the plugin did not see them there: {listNames(notSeen)}")
+    return notes
 
 
 def getListedDrop(itemName):
@@ -300,13 +362,19 @@ class PluginSubmit(commands.Cog):
             else:
                 bingoProblem = f"{itemName} is not on the bingo list"
 
-        notes = [f"{recipient[1]} got it at {data['source']}"]
+        place = data["source"]
+        if data["killCount"]:
+            boss, count = data["killCount"]
+            # "Theatre of Blood (Hard Mode)" says more than "Theatre of Blood", and "Sol Heredit" is in the "Fortis Colosseum"
+            place = f"{boss}, kill count {count}" if boss.startswith(place) else f"{place}, {boss} kill count {count}"
+        notes = [f"{recipient[1]} got it at {place}"]
         if unknown:
             notes.append(f"Counted as nonclannies: {', '.join(unknown)}")
         if bingoProblem:
             notes.append(bingoProblem)
         if data["note"]:
             notes.append(data["note"])
+        notes += seenNotes(data, matched, members)
 
         dbId = insert_drop_into_submissions(userId=author.id, typeId=1, status=1,
                                             participants=",".join(str(userId) for userId in matched),
