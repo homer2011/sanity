@@ -79,6 +79,11 @@ main { min-height: 70vh; } main:focus { outline: none; } .body { padding-block: 
 .up { display: grid; place-items: center; color: #5fd36f; } .up svg { width: 28px; } #act .sec-h { align-items: center; } #act .seg { margin: 0; }
 .more { width: 100%; min-height: 48px; margin-top: 1rem; background: var(--pan); font-weight: 600; } .more:hover { background: var(--line2); }
 .past { display: grid; gap: 6px; } .past li { display: grid; grid-template-columns: 96px 1fr 1fr; gap: 1.3rem; align-items: center; background: var(--pan); } .past b { display: block; font: 800 1.5rem/1.05 var(--dis); } .past div span { color: var(--mu); } .p-art { height: 76px; display: grid; place-items: center; overflow: hidden; } .p-art img { width: 100%; height: 72px; object-fit: contain; }
+/* The parade, and the picture for when it can't be shown */
+.par-v { position: relative; height: clamp(400px, 33vw, 580px); overflow: hidden; background: #071a28; } .par-b, .par-c { position: absolute; inset: 0; width: 100%; height: 100%; } .par-c { touch-action: pan-y; }
+.par-n { position: absolute; left: 0; top: 0; z-index: 2; padding: .2rem .7rem; background: #050913e0; color: var(--ink); font-weight: 600; white-space: nowrap; } .par-n[hidden], .par-t[hidden] { display: none; } @media (hover: hover) { .par-n { pointer-events: none; } }
+.par-t { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; padding-block: .9rem; } .par-t .seg { margin: 0; } .par-s { background: var(--pan); min-height: 40px; min-width: 5.2rem; padding: 0 1rem; font-weight: 600; font-size: .95rem; } .par-s:hover { background: var(--line2); }
+@media (max-width: 760px) { .par-v { height: 380px; } }
 .photo { width: min(1240px, 100% - 3rem); margin: 2rem auto 0; } .photo img { display: block; width: 100%; height: auto; } /* the whole banner, never cropped */
 
 /* Figures, tabs, filters */
@@ -158,7 +163,7 @@ select, .in { min-height: 44px; padding: 0 .9rem; background: var(--pan2); color
 .months { display: flex; align-items: end; gap: 4px; height: 200px; } .months div { flex: 1; display: grid; align-content: end; gap: .35rem; height: 100%; text-align: center; font-size: .85rem; color: var(--mu); } .months i { display: block; background: var(--ac); min-height: 2px; } .months b { color: var(--tx); font-weight: 600; }
 .teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 6px; } .teams > li { padding: 1.2rem; background: var(--pan); } .teams h3 { margin-bottom: .3rem; } .teams p { margin-top: .7rem; line-height: 1.8; }
 .chk { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 6px; } .chk > li { padding: 1rem 1.2rem; background: var(--pan); } .chk div { display: flex; justify-content: space-between; gap: 1rem; align-items: center; padding: .25rem 0; } .chk .seg { margin: 0; flex-wrap: nowrap; } .chk .seg button { min-height: 34px; padding: 0 .7rem; background: var(--pan2); } .chk .seg button[aria-pressed=true] { background: var(--ac); color: #04121a; } pre { white-space: pre-wrap; padding: 1.2rem; background: var(--pan); font: inherit; margin: 0 0 1rem; }
-.win { color: #4ade80; } .foot a { color: var(--mu); text-decoration: underline; }
+.win { color: #4ade80; }
 
 @media (max-width: 1080px) {
   .top-in { gap: 1rem; } #nav { gap: 0; } #nav > a, .sub > button { padding: .6rem; } .find { flex: 0 1 170px; min-width: 0; } .find input { width: 100%; }

@@ -178,6 +178,10 @@ function activity(el) {
 const bestMonth = () => { const d = new Date(); if (d.getUTCDate() < 8) d.setUTCDate(0); return [d.getUTCFullYear(), d.getUTCMonth(), new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1))]; };
 const ava = (n) => `<span class="ava" data-i="${esc([...String(n)][0]?.toUpperCase() || "?")}" data-ava="${esc(n)}"></span>`;
 const avatars = () => api("/discordProfileUrl", 60).then((l) => { const m = Object.fromEntries(l.map((x) => [x.displayName, x.discordProfileImageUrl])); $$("[data-ava]").forEach((e) => { const u = m[nameOf(e.dataset.ava)]; e.removeAttribute("data-ava"); if (u) e.innerHTML = `<img src="${esc(u.replace(/([?&]size=)\d+/, "$1128"))}" alt="" loading="lazy" onerror="this.remove()">`; }); }).catch(() => {});
+// The picture shows when the parade can't: no answer, no saved characters, or a browser without 3D
+const PHOTO = `<section class="photo"><img src="${LIVE}/icons/homepage.png" alt="Sanity members together in the game" loading="lazy"></section>`;
+const PARADE = `<section class="parade" data-parade><div class="par-v"><a class="par-n" hidden></a></div>
+  <div class="wrap par-t" hidden><div class="seg small par-p" role="group" aria-label="Background"></div><button class="par-s" hidden></button></div></section>`;
 function home() {
   const [y, m, d] = bestMonth(), mn = month.format(d), rank = gained("ehb", y, m, 2);
   main.innerHTML = `<h1 class="vh">Sanity</h1><div id="next"></div>
@@ -185,7 +189,7 @@ function home() {
   <section class="band"><div class="wrap cols"><section id="act"></section>
     <aside><div class="sec-h"><h2>Most EHB in ${mn}</h2><a href="#leaderboards/ehb">All</a></div><div id="ehb"></div></aside></div></section>
   <div id="potm"></div>
-  <section class="photo"><img src="${LIVE}/icons/homepage.png" alt="Sanity members together in the game" loading="lazy"></section>`;
+  ${PARADE}`;
   nextBar($("#next")); lastCard($("#last")); momCard($("#motm")); activity($("#act"));
   fill($("#ehb"), rank, (l, el) => { el.innerHTML = l.length ? barList(l.slice(0, 5), dec) : '<p class="note">Nothing yet this month.</p>'; });
   fill($("#potm"), playerOfMonth(y, m), ({ voice, list: [p] }, el) => {

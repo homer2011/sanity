@@ -1,5 +1,6 @@
 import base64
 import gzip
+import hashlib
 import os
 import re
 import struct
@@ -4960,6 +4961,7 @@ def get_bingo_overview():
 # asking RuneProfile, so many visitors cost no more than one. A copy is renewed when
 # somebody looks at the account and it is older than RUNEPROFILE_KEEP. An account that
 # is not on RuneProfile is remembered for the same time, so new users show up soon.
+# Accounts nobody looks at are renewed once a day by _runeprofile_loop.
 # RUNEPROFILE_API_KEY in flask.env is optional: 30 requests a minute without, 120 with.
 RUNEPROFILE_API = "https://api.runeprofile.com/v1"
 RUNEPROFILE_DROPS = "valuable_drop,new_item_obtained,pet_obtained"
@@ -4968,6 +4970,9 @@ RUNEPROFILE_CLAIM = 30  # seconds one worker has to renew a copy before another 
 RUNEPROFILE_RETRY = 60  # wait after RuneProfile gave no answer
 RUNEPROFILE_MODEL_KEEP = 60 * 60  # players upload their character with a button of its own
 RUNEPROFILE_MAX_DROPS = 500
+RUNEPROFILE_DAY = 24 * 60 * 60  # copies nobody looks at are renewed once a day, for the parade
+RUNEPROFILE_EVERY = 4 * 60  # one account at a time, so 360 a day
+RUNEPROFILE_NO_NAME = re.compile(r'^(add alt.*|none|n/a|remove|no ironmen)$')  # filled in instead of an account
 RUNEPROFILE_PETS = '@pets'  # stored between the accounts; no account can have this name
 _runeprofile = {"key": (os.getenv('RUNEPROFILE_API_KEY') or '').strip(), "pause": 0, "table": False,
                 "names": {}, "names_at": 0}
@@ -5188,6 +5193,102 @@ def get_runeprofile_model(rsn):
 def get_runeprofile_pets():
     """The newest pets in the clan, for the front page."""
     return _runeprofile_answer(RUNEPROFILE_PETS)
+
+
+# The parade on the front page: every member with a saved character, in one answer. This only
+# reads the copies. Asking RuneProfile for the whole clan at once would go over its limit.
+_characters = {"mark": None, "zipped": b''}
+
+
+def _runeprofile_characters(cursor):
+    """(mark, zipped answer). The answer is the length of the JSON part (4 bytes, little endian),
+    the JSON [{name, rsn, size}], and then the 3D files one after the other. One character per
+    member: the main when it has one, otherwise an alt. The mark changes when anything does."""
+    cursor.execute("SELECT rsn, MD5(model) AS mark FROM runeprofile_copies WHERE model IS NOT NULL")
+    marks = {row['rsn']: row['mark'] for row in cursor.fetchall()}
+    cursor.execute("""SELECT displayName, mainRSN, altRSN, alt2RSN FROM users WHERE isActive = 1
+                      ORDER BY rankId DESC, points DESC, userId""")
+    walkers, taken = [], set()
+    for row in cursor.fetchall():
+        for rsn in (row['mainRSN'], row['altRSN'], row['alt2RSN']):
+            key = _norm_name(rsn)
+            if key in marks and key not in taken:
+                taken.add(key)
+                walkers.append((row['displayName'], rsn.strip(), key))
+                break
+    mark = hashlib.md5(json.dumps([w + (marks[w[2]],) for w in walkers]).encode('utf-8')).hexdigest()
+    if _characters["mark"] == mark:
+        return mark, _characters["zipped"]
+
+    cursor.execute("SELECT rsn, model FROM runeprofile_copies WHERE model IS NOT NULL")
+    models = {row['rsn']: bytes(row['model']) for row in cursor.fetchall() if row['rsn'] in taken}
+    head, files = [], []
+    for name, rsn, key in walkers:
+        try:
+            model = gzip.decompress(models[key])
+        except (KeyError, OSError, EOFError):
+            continue  # gone since the first question, or a broken copy
+        if model:
+            head.append({"name": name, "rsn": rsn, "size": len(model)})
+            files.append(model)
+    head = json.dumps(head, separators=(',', ':')).encode('utf-8')
+    zipped = gzip.compress(len(head).to_bytes(4, 'little') + head + b''.join(files), 6)
+    _characters.update(mark=mark, zipped=zipped)
+    return mark, zipped
+
+
+@app.route('/api/runeprofile/characters', methods=['GET'])
+def get_runeprofile_characters():
+    """The saved characters of all members, see _runeprofile_characters."""
+    connection = None
+    try:
+        connection = _runeprofile_connect()
+        mark, zipped = _runeprofile_characters(connection.cursor(dictionary=True))
+        resp = _runeprofile_send(zipped, 'application/octet-stream')
+        resp.headers['Cache-Control'] = 'public, max-age=600'
+        resp.set_etag(mark, weak=True)
+        return resp.make_conditional(request)
+    except mysql.connector.Error as err:
+        print(f"Error reading the RuneProfile characters: {err}")
+        return jsonify({"error": "The copies can not be read"}), 500
+    finally:
+        if connection and connection.is_connected():
+            connection.close()
+
+
+def _runeprofile_oldest(cursor):
+    """(key, account) of the member's account whose copy waits the longest, or None when every
+    copy is less than a day old. Accounts without a copy go first."""
+    cursor.execute("SELECT mainRSN, altRSN, alt2RSN FROM users WHERE isActive = 1")
+    accounts = {_norm_name(v): v.strip() for row in cursor.fetchall() for v in row.values() if v and v.strip()}
+    cursor.execute("SELECT rsn, next_check FROM runeprofile_copies")
+    checked = {row['rsn']: row['next_check'] for row in cursor.fetchall()}
+    due = [(checked.get(key[:50], 0), key[:50], account) for key, account in accounts.items()
+           if key and not RUNEPROFILE_NO_NAME.match(key)]
+    first = min(due, default=None)
+    return first[1:] if first and first[0] < time.time() - RUNEPROFILE_DAY else None
+
+
+def _runeprofile_loop():
+    """Background thread. When there are more workers they can't do the same account twice:
+    _runeprofile_copy lets only one of them renew it."""
+    while True:
+        time.sleep(RUNEPROFILE_EVERY)
+        connection = None
+        try:
+            connection = _runeprofile_connect()
+            cursor = connection.cursor(dictionary=True)
+            oldest = _runeprofile_oldest(cursor)
+            if oldest:
+                _runeprofile_copy(cursor, *oldest)
+        except Exception as err:
+            print(f"Could not renew a RuneProfile copy: {err}")
+        finally:
+            if connection and connection.is_connected():
+                connection.close()
+
+
+threading.Thread(target=_runeprofile_loop, daemon=True).start()
 
 
 # --- NEW BINGO BUILDER & MANAGEMENT API ENDPOINTS ---

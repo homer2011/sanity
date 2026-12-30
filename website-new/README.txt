@@ -23,6 +23,7 @@ Files
   data.js      gets and keeps the data
   calc.js      PB format, ranks, activity, events, matching drops to log items
   scene.js     the landscapes
+  parade.js    the walking characters on the front page, and their backgrounds
   app.js       all pages. EVENT_BOSS near the top picks the boss picture per event
   items.js     item icons and boss pictures
   archive/     finished events, already worked out
