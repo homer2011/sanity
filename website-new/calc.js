@@ -28,6 +28,46 @@ const TIERS = ["Easy", "Medium", "Hard", "Elite", "Master"], TIER_POINTS = [1, 3
 const diaryGoals = (d) => TIERS.map((t) => d["time" + t] ? secs(d["time" + t]) : null);
 const tierOf = (times, b, n, s) => { const d = times.find((x) => x.name === b && +x.scale === n); if (!d) return null; let r = 0; diaryGoals(d).forEach((g, i) => { if (g != null && s <= g) r = i + 1; }); return r; };
 const bestPbs = (all, name) => { const k = normName(name), m = {}; for (const p of all) if (p.who.some((w) => normName(w) === k)) { const q = p.b + "|" + p.n; if (!m[q] || p.s < m[q].s) m[q] = p; } return Object.values(m).sort((a, b) => pbInfo(a.b).i - pbInfo(b.b).i || a.b.localeCompare(b.b) || a.n - b.n); };
+// The clan ranking per boss and team size: every team once, with its best time. A team with somebody who left the clan is not in it
+const BOARDS = new WeakMap();
+function pbBoards(all) {
+  if (BOARDS.has(all)) return BOARDS.get(all);
+  const m = {}, seen = new Set();
+  for (const p of all.filter((p) => p.ok).sort((p, q) => p.s - q.s || p.t - q.t)) {
+    const q = p.b + "|" + p.n, k = q + "|" + p.who.map(normName).sort().join();
+    if (!seen.has(k)) { seen.add(k); (m[q] ??= []).push(p); }
+  }
+  BOARDS.set(all, m); return m;
+}
+// The place of a member in such a ranking, with their fastest team
+const pbPlace = (board = [], name) => { const k = normName(name), i = board.findIndex((p) => p.who.some((w) => normName(w) === k)); return i < 0 ? null : { n: i + 1, of: board.length, p: board[i] }; };
+// The PBs from before October 2023 were all saved on one day, so the day they were set is not known
+const OLD_PB = Date.UTC(2023, 9, 1), pbDate = (t) => t < OLD_PB ? "Before October 2023" : date(t);
+// Every submitted time of a member, oldest first. d: the difference with the best time before it
+function pbRuns(list, name) {
+  const k = normName(name), best = {};
+  return list.filter((p) => p.who.some((w) => normName(w) === k)).sort((p, q) => p.t - q.t || p.s - q.s).map((p) => {
+    const q = p.b + "|" + p.n, d = best[q] == null ? null : p.s - best[q], pb = d == null || d < 0;
+    if (pb) best[q] = p.s;
+    return { ...p, d, pb };
+  });
+}
+
+/* ---------- One list of everything a member did ---------- */
+// The PBs of a member. The ones from before October 2023 are left out, because their day is not known
+const pbFeed = (all, times, name) => pbRuns(all, name).filter((p) => p.pb && p.t >= OLD_PB).map((p) => ({ k: "pb", t: p.t, p, tier: tierOf(times, p.b, p.n, p.s) }));
+// The points of a diary carry join the PB they were for. An elite and a master carry of one PB become one row
+function feedRows({ drops = [], pbs = [], points = [], ranks = [] }) {
+  const of = {}, L = [...drops, ...ranks];
+  for (const r of pbs) L.push(of[r.p.id] = { ...r, pts: 0 });
+  for (const p of points) {
+    const id = /\bpb #(\d+)/i.exec(p.note)?.[1], x = id && of[id];
+    if (!x) { const r = { ...p }; if (id) of[id] = r; L.push(r); }
+    else if (x.k === "pb") x.pts += p.p;
+    else { if (/^master/i.test(p.note)) x.note = p.note; x.p += p.p; }
+  }
+  return L.sort((a, b) => b.t - a.t);
+}
 
 /* ---------- Ranks ---------- */
 const cap = (s) => s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : "";
@@ -35,6 +75,23 @@ function nextRanks(u, ranks) {
   const c = +u.rankId, up = ranks.filter((r) => r.id > c && r.id > 1).sort((a, b) => a.id - b.id), di = (r) => r.diaryPointRequirement || r.masterDiaryRequirement;
   const p = up.find((r) => !di(r)), d = up.find(di);
   return { trial: c === 1, max: !up.length, points: p, diary: d && (!p || d.pointRequirement <= p.pointRequirement) ? d : null };
+}
+
+/* ---------- Lines over time ---------- */
+// Points at every moment, counted back from today's total. The points log starts in October 2023
+function pointLine(u, log) {
+  const L = log.filter((p) => normName(p.n) === normName(u.displayName)).sort((a, b) => b.t - a.t), o = [];
+  let v = +u.points || 0;
+  for (const p of L) { o.push({ t: p.t, v: Math.max(0, v) }); v -= p.p; }
+  if (L.length) o.push({ t: L.at(-1).t - 1, v: Math.max(0, v) });
+  return o.reverse();
+}
+// The history WiseOldMan has of one account. The address never changes, so the browser keeps one copy per account
+const womLine = (n, metric) => missing(wom(`/players/${enc(n)}/snapshots/timeline?metric=${metric}&startDate=2013-01-01T00:00:00.000Z&endDate=2100-01-01T00:00:00.000Z`)).then((l) => (l || []).filter((x) => x.value >= 0).map((x) => ({ t: Date.parse(x.date), v: x.value })).sort((a, b) => a.t - b.t));
+// Main and alts added up. An alt counts from the start with its first known number, so adding one later gives no jump
+function addLines(lines) {
+  const now = lines.map((l) => l[0]?.v || 0);
+  return lines.flatMap((l, i) => l.map((p) => ({ ...p, i }))).sort((a, b) => a.t - b.t).map((p) => { now[p.i] = p.v; return { t: p.t, v: sum(now, (v) => v) }; });
 }
 
 /* ---------- WiseOldMan ---------- */
@@ -214,6 +271,28 @@ function winTally(l) {
   const m = {};
   for (const w of l) for (const k of new Set(w.who.map(hofKey))) { const e = m[k] ??= { k, names: {}, wins: [] }; const n = w.who.find((x) => hofKey(x) === k); e.names[n] = (e.names[n] || 0) + 1; e.wins.push(w); }
   return Object.values(m).map((e) => ({ name: Object.entries(e.names).sort((a, b) => b[1] - a[1])[0][0], v: e.wins.length, wins: e.wins, k: e.k })).sort((a, b) => b.v - a.v || a.name.localeCompare(b.name));
+}
+
+/* ---------- Awards on a profile ---------- */
+// From the events with full data. L: [{ e: event, p: the member in it, t: their team }]. An award that doesn't apply is left out
+function eventAwards(name, L) {
+  const A = [], k = normName(name), me = (d) => (d.who.length ? d.who : [d.by]).some((w) => normName(nameOf(w)) === k), mates = {}, days = {};
+  const D = L.flatMap(({ e }) => e.drops.filter(me).map((d) => ({ ...d, e }))), add = (t, x, y, icon) => A.push({ t, x, y, icon });
+  for (const d of D) { const g = new Date(d.t).toDateString(); (days[g] ??= []).push(d); for (const w of d.who) if (normName(nameOf(w)) !== k) mates[nameOf(w)] = (mates[nameOf(w)] || 0) + 1; }
+  const grind = L.filter((x) => x.p.top[0]).map((x) => ({ ...x.p.top[0], e: x.e })).sort((a, b) => b.h - a.h)[0], best = [...D].sort((a, b) => b.v - a.v)[0], mate = Object.entries(mates).sort((a, b) => b[1] - a[1])[0], roll = Object.values(days).sort((a, b) => b.length - a.length)[0];
+  const done = L.flatMap(({ e }) => e.compl.filter((c) => D.some((d) => d.e === e && d.id === c.id)).map((c) => ({ c, e }))), most = [...L].sort((a, b) => b.p.nb - a.p.nb)[0];
+  const share = L.map(({ e, p, t }) => ({ e, t, v: p.pts / (sum(e.players.filter((q) => q.team === p.team), (q) => q.pts) || 1) })).sort((a, b) => b.v - a.v)[0];
+  const first = L.find(({ e }) => e.drops[0] && me(e.drops[0])), late = D.map((d) => ({ d, m: Math.round((d.e.end - d.t) / 6e4) })).filter((x) => x.m >= 0 && x.m <= 60).sort((a, b) => a.m - b.m)[0];
+  if (grind) add("Longest grind", `${num(grind.kc)} ${bossName(grind.m)}`, `${dec(grind.h)} hours, ${grind.e.name}`, bossIcon(grind.m));
+  if (best?.v > 0) add("Best drop", best.item, `${gp(best.v * 1e6)}, ${best.e.name}`, best.icon);
+  if (mate?.[1] > 1) A.push({ t: "Partner in crime", who: mate[0], y: `${mate[1]} drops together` });
+  if (done.length) add("Tile finisher", `Finished ${plural(done.length, "tile")}`, done.length === 1 ? `${done[0].e.tiles[done[0].c.i].n}, ${done[0].e.name}` : "With the last drop that was needed", done[0].e.tiles[done[0].c.i].ic);
+  if (share?.v >= .12) add("Backbone", `${Math.round(share.v * 100)}% of the points`, `${share.t.name}, ${share.e.name}`);
+  if (most?.p.nb >= 8) add("Seen it all", `${most.p.nb} different bosses`, most.e.name);
+  if (roll?.length > 2) add("On a roll", `${roll.length} drops in one day`, date(roll[0].t));
+  if (first) add("First of all", first.e.drops[0].item, `First drop of ${first.e.name}`, first.e.drops[0].icon);
+  if (late) add("Buzzer beater", late.d.item, `${plural(late.m, "minute")} before the end of ${late.d.e.name}`, late.d.icon);
+  return A.slice(0, 8);
 }
 
 /* ---------- Collection log ---------- */

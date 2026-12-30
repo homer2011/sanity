@@ -6,9 +6,10 @@ const num = (n) => Math.round(n).toLocaleString("en-GB");
 const dec = (n) => r1(n).toLocaleString("en-GB", { minimumFractionDigits: 1 });
 const gp = (v) => v >= 1e9 ? (v / 1e9).toFixed(2).replace(/0$/, "") + "B" : v >= 1e7 ? Math.round(v / 1e6) + "M" : (v / 1e6).toFixed(1).replace(".0", "") + "M";
 const F = (o) => new Intl.DateTimeFormat("en-GB", o);
-const day = F({ day: "numeric", month: "short", year: "numeric" }), dayT = F({ day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }), wk = F({ weekday: "short", hour: "2-digit", minute: "2-digit" }), long = F({ weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }), month = F({ month: "long", timeZone: "UTC" }), monthY = F({ month: "long", year: "numeric", timeZone: "UTC" });
+const day = F({ day: "numeric", month: "short", year: "numeric" }), dayT = F({ day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }), wk = F({ weekday: "short", hour: "2-digit", minute: "2-digit" }), long = F({ weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }), month = F({ month: "long", timeZone: "UTC" }), monthY = F({ month: "long", year: "numeric", timeZone: "UTC" }), dayM = F({ day: "numeric", month: "short" }), monS = F({ month: "short" });
 const date = (t) => t && !isNaN(t) ? day.format(t) : "";
 const ago = (t) => { const h = (Date.now() - t) / 36e5; return h < 1 ? "just now" : h < 24 ? Math.floor(h) + " h ago" : h < 24 * 14 ? Math.floor(h / 24) + (h < 48 ? " day ago" : " days ago") : date(t); };
+const cap1 = (s) => s && s[0].toUpperCase() + s.slice(1);
 const plural = (n, w) => `${num(n)} ${w}${n === 1 ? "" : "s"}`;
 const link = (n) => "#player/" + enc(nameOf(n));
 const who = (n) => userOf(n) ? `<a class="who" href="${link(n)}">${esc(nameOf(n))}</a>` : `<span class="who">${esc(n)}</span>`;
@@ -425,8 +426,9 @@ function player(n, tab = "overview", ...rest) {
   </section>
   <div class="wrap body">
     <dl class="figs wide"><div><dt>EHB, all time</dt><dd id="f1">-</dd></div><div><dt>EHB in ${new Date().getFullYear()}</dt><dd id="f2">-</dd></div><div><dt>Collection log</dt><dd id="f3">-</dd></div><div><dt>Clan drops</dt><dd id="f4">-</dd></div></dl>
-    ${tabs(PR_TABS, tab, link(n))}<div id="tab"></div>
+    ${tabs(PR_TABS, tab, link(n)).replace("</nav>", `<span class="tab-n">${ava(u.displayName)}${esc(u.displayName)}</span></nav>`)}<div id="tab"></div>
   </div>`;
+  avatars();
   const put = (id, p) => fill($(id), p, (v, el) => { if (v) el.innerHTML = v; }, "");
   put("#roles", api("/roleicons", 10).then(({ roles, members }) => roles.filter((r) => (members[u.displayName] || []).includes(r.id)).map((r) => `<img src="${esc(r.icon)}" alt="${esc(r.name)}" data-tip="${esc(r.name)}" onerror="this.remove()">`).join("")));
   put("#goal", api("/ranks", 60).then((x) => {
@@ -449,8 +451,8 @@ function player(n, tab = "overview", ...rest) {
   fill($("#bd"), bossRows(u).then((l) => { const b = l.find((x) => BOSS_ART[x.m] && !RAIDS.test(x.m)) || l.find((x) => BOSS_ART[x.m]); return b ? bossM(b.m, 900, "boss") : ""; }), (v, el) => { el.outerHTML = v; }, "");
   (PR_DRAW[tab] || pOver)($("#tab"), u, ...rest);
 }
-// Under a missing character: how to get one with the RuneProfile plugin. Opens on hover, focus or a tap.
-const rpInvite = (rsns) => `<span class="rp-more"><button aria-describedby="rp-how">No character yet <i aria-hidden="true">?</i></button><span class="rp-box" id="rp-how" role="tooltip"><b>Are you ${esc(nameOf(rsns[0]))}?</b> Show your character, collection log and drops here:<span>1. Install <b>RuneProfile</b> from the Plugin Hub in RuneLite and log in with ${esc(rsns.length > 1 ? rsns.slice(0, -1).join(", ") + " or " + rsns.at(-1) : rsns[0])}.</span><span>2. Open your collection log and click the RuneProfile button in it.</span><span>3. Open the RuneProfile panel and click Update Player Model.</span><a href="https://www.runeprofile.com/info/guide" target="_blank" rel="noopener">RuneProfile guide</a></span></span>`;
+// Under a missing character, and wherever RuneProfile is missing: how to get it. Opens on hover, focus or a tap.
+const rpInvite = (rsns, text = "No character yet", id = "rp-how") => `<span class="rp-more"><button aria-describedby="${id}">${text} <i aria-hidden="true">?</i></button><span class="rp-box" id="${id}" role="tooltip"><b>Are you ${esc(nameOf(rsns[0]))}?</b> Show your character, collection log and drops here:<span>1. Install <b>RuneProfile</b> from the Plugin Hub in RuneLite and log in with ${esc(rsns.length > 1 ? rsns.slice(0, -1).join(", ") + " or " + rsns.at(-1) : rsns[0])}.</span><span>2. Open your collection log and click the RuneProfile button in it.</span><span>3. Open the RuneProfile panel and click Update Player Model.</span><a href="https://www.runeprofile.com/info/guide" target="_blank" rel="noopener">RuneProfile guide</a></span></span>`;
 // What RuneProfile saw, joined with the clan's own drops
 const rpTime = (s) => Date.parse(s.replace(" ", "T").replace(/(\.\d{3})\d*/, "$1") + (/(Z|[+-]\d\d:?\d\d)$/.test(s) ? "" : "Z"));
 async function dropRows(u) {
@@ -467,26 +469,154 @@ async function dropRows(u) {
   return L.sort((a, b) => b.t - a.t);
 }
 const tags = (r) => (r.pet ? '<em class="tag pet">Pet</em>' : "") + (r.clog ? '<em class="tag">New in log</em>' : "");
-const dropList = (L, u) => `<ul class="drops">${L.map((r) => { const w = (r.d?.who || []).filter((x) => normName(x) !== normName(u.displayName)); return `<li class="${r.pet ? "pet" : r.v >= 1e7 ? "v3" : r.v >= 1e6 ? "v2" : ""}">${ico(r.icon)}<div class="d-main"><b>${esc(r.item)}</b><span>${ago(r.t)}${w.length ? ", with " + w.map(who).join(", ") : ""} ${tags(r)}</span></div><span class="val">${r.v ? gp(r.v) : ""}</span><div class="d-end">${r.d ? proof(r.d) : r.pet || r.v >= 2.5e6 ? '<span class="proof missing">Not submitted</span>' : ""}</div></li>`; }).join("") || '<li class="empty">Nothing here yet.</li>'}</ul>`;
+const dropRow = (r, u) => { const w = (r.d?.who || []).filter((x) => normName(x) !== normName(u.displayName)); return `<li class="${r.pet ? "pet" : r.v >= 1e7 ? "v3" : r.v >= 1e6 ? "v2" : ""}">${ico(r.icon)}<div class="d-main"><b>${esc(r.item)}</b><span>${ago(r.t)}${w.length ? ", with " + w.map(who).join(", ") : ""} ${tags(r)}</span></div><span class="val">${r.v ? gp(r.v) : ""}</span><div class="d-end">${r.d ? proof(r.d) : r.pet || r.v >= 2.5e6 ? '<span class="proof missing">Not submitted</span>' : ""}</div></li>`; };
+const dropList = (L, u) => `<ul class="drops">${L.map((r) => dropRow(r, u)).join("") || '<li class="empty">Nothing here yet.</li>'}</ul>`;
 const DF = { all: ["All", () => 1], val: ["Valuable drops", (r) => r.v >= 1e6], log: ["Collection log", (r) => r.clog || r.pet], sub: ["Submitted", (r) => r.d] };
-function dropPanel(el, u, per, more) {
+function pDrops(el, u) {
   fill(el, dropRows(u), (R) => {
-    const st = { f: "all", n: per };
-    const draw = () => { const L = R.filter(DF[st.f][1]); el.innerHTML = `${seg(Object.entries(DF).map(([k, [n]]) => [k, n]), st.f, "f", "Filter")}<p class="faint">Frame colours as in RuneLite: orange from 1M, pink from 10M. Yellow is a pet.</p>${dropList(L.slice(0, st.n), u)}${L.length > st.n ? (more ? `<a class="btn ghost" href="${link(u.displayName)}/drops">All ${num(R.length)} drops</a>` : '<button class="more">Show more</button>') : ""}`; };
-    el.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.f) { st.f = b.dataset.f; st.n = per; } else st.n += per; draw(); };
+    const st = { f: "all", n: 30 };
+    const draw = () => { const L = R.filter(DF[st.f][1]); el.innerHTML = `${seg(Object.entries(DF).map(([k, [n]]) => [k, n]), st.f, "f", "Filter")}<p class="faint">Frame colours as in RuneLite: orange from 1M, pink from 10M. Yellow is a pet.</p>${dropList(L.slice(0, st.n), u)}${L.length > st.n ? '<button class="more">Show more</button>' : ""}`; };
+    el.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.f) { st.f = b.dataset.f; st.n = 30; } else st.n += 30; draw(); };
     draw();
   }, BIG);
 }
-function pOver(el, u) {
-  el.innerHTML = `<section class="top5"><div class="sec-h"><h2>Top bosses</h2><a href="${link(u.displayName)}/bosses">All bosses</a></div><div id="o1"></div></section>
-  <div class="cols"><section><div class="sec-h"><h2>Latest drops and log items</h2></div><div id="o2"></div></section><aside><div class="sec-h"><h2>Collection log</h2><a href="${link(u.displayName)}/log">Open</a></div><div id="o3"></div><div class="sec-h o4"><h2>Carries and events</h2><a href="${link(u.displayName)}/points">All points</a></div><div id="o4"></div></aside></div>`;
-  fill($("#o1"), bossRows(u), (l, x) => { x.innerHTML = l.length ? `<ol class="cards">${l.slice(0, 5).map((b) => `<li><div class="c-art">${bossM(b.m, 400)}</div><b>${num(b.h)}<small> EHB</small></b><span>${esc(bossName(b.m))}</span><em>${num(b.kc)} KC</em></li>`).join("")}</ol>` : '<p class="note">Not on WiseOldMan yet.</p>'; });
-  dropPanel($("#o2"), u, 12, true);
-  fill($("#o3"), logsOf(u), (l, x) => { const g = l[0].log; x.innerHTML = `<ol class="rank">${g.tabs.map((t) => `<li><div><a class="who" href="${link(u.displayName)}/log/${enc(t.name)}">${esc(t.name)}</a><b>${t.obtained} <small>of ${t.total}</small></b></div><div class="track thin"><i style="width:${t.obtained / t.total * 100}%"></i></div></li>`).join("")}</ol>${l[0].drops ? '<p class="faint">From submitted drops, because there is no RuneProfile log yet.</p>' : ""}`; });
-  fill($("#o4"), pointsOf(u), (l, x) => { const L = l.filter((p) => p.k === "carry" || p.k === "event" || p.k === "bingo").slice(0, 6); x.innerHTML = L.length ? `<ul class="found pts-s">${L.map((p) => pointRow(p, u)).join("")}</ul>` : '<p class="note">No diary carries or events yet.</p>'; }, "Loading all points");
+/* ---------- A line over time ---------- */
+const CLOCK = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
+const niceGap = (span, n, clock) => { const p = 10 ** Math.max(0, Math.floor(Math.log10(span / n))); return (clock ? CLOCK : [1, 2, 5, 10, 20].map((k) => k * p)).find((g) => span / g <= n) || span; };
+// Dates under the line, at most n: days for a short time, otherwise the first of a month
+function dateTicks(a, b, n) {
+  const days = (b - a) / 864e5, o = [], d = new Date(a);
+  if (days < 75) {
+    const g = [1, 2, 4, 7, 14, 21].find((x) => days / x <= n) || 30;
+    for (d.setHours(24, 0, 0, 0); d <= b; d.setDate(d.getDate() + g)) o.push([+d, dayM.format(d)]);
+  } else {
+    const g = [1, 2, 3, 6, 12, 24].find((x) => days / 30.4 / x <= n) || 36;
+    for (let i = Math.ceil((d.getFullYear() * 12 + d.getMonth() + 1) / g) * g, t; (t = new Date(Math.floor(i / 12), i % 12, 1)) <= b; i += g) o.push([+t, i % 12 ? monS.format(t) : String(t.getFullYear())]);
+  }
+  return o;
 }
+/* pts: [{ t, v }], oldest first. step: a number stays the same until the next change. marks: dashed lines with a name, such as the next rank.
+   dots: times you can click, which calls on(dot). now: the dot that is chosen. */
+function lineChart(box, { pts, from, to, fmt, axis = fmt, clock, step, marks = [], dots = [], now, on, tips, say }) {
+  const a = Math.max(from, pts[0].t), at = (t) => { let i = pts.length - 1; while (i && pts[i].t > t) i--; const p = pts[i], q = pts[i + 1]; return step || !q || p.t > t ? p.v : p.v + (q.v - p.v) * (t - p.t) / (q.t - p.t); };
+  const P = [{ t: a, v: at(a) }, ...pts.filter((p) => p.t > a && p.t < to), { t: to, v: at(to) }], V = [...P, ...dots].map((p) => p.v);
+  let lo = V.reduce((x, y) => Math.min(x, y)), hi = V.reduce((x, y) => Math.max(x, y)); if (hi - lo < 1) { lo = Math.max(0, lo - 1); hi++; }
+  // A mark far outside the line would press the line flat, so it is left out
+  const span = hi - lo, M = marks.filter((m) => m.v > lo - span * .8 && m.v < hi + span * 1.5);
+  for (const m of M) { lo = Math.min(lo, m.v); hi = Math.max(hi, m.v); }
+  const gap = niceGap(hi - lo, 4, clock), y0 = Math.floor(lo / gap) * gap, y1 = Math.ceil(hi / gap) * gap, H = 300, L = 56, R = 16, T = 22, B = 28;
+  const draw = () => {
+    if (!box.isConnected) return ro.disconnect();
+    const w = box.clientWidth; if (!w) return;
+    const x = (t) => L + (w - L - R) * (t - from) / (to - from), y = (v) => T + (H - T - B) * (1 - (v - y0) / (y1 - y0)), f = (n) => n.toFixed(1), taken = [];
+    // The name of a mark goes where the line does not run through it: above or below the mark, right or left
+    const named = (m) => {
+      const my = y(m.v), wide = m.n.length * 7 + 8, spots = [[1, my - 7], [1, my + 16], [0, my - 7], [0, my + 16]].filter(([, b]) => b > T - 6 && b < H - B - 2);
+      const free = ([r, b]) => { const x0 = r ? w - R - wide : L, t0 = from + (x0 - L) / (w - L - R) * (to - from), t1 = from + (x0 + wide - L) / (w - L - R) * (to - from), Y = [...P.filter((p) => p.t > t0 && p.t < t1).map((p) => p.v), ...(t1 > a ? [at(Math.max(a, t0)), at(t1)] : [])].map(y); return (!Y.length || Math.max(...Y) < b - 14 || Math.min(...Y) > b + 5) && !taken.some((q) => q[0] === r && Math.abs(q[1] - b) < 16); };
+      const s = spots.find(free) || spots[0]; taken.push(s); return `<text x="${s[0] ? w - R - 2 : L + 4}" y="${f(s[1])}" text-anchor="${s[0] ? "end" : "start"}">${esc(m.n)}</text>`;
+    };
+    const line = P.map((p, i) => i ? (step ? `H${f(x(p.t))}V` : `L${f(x(p.t))} `) + f(y(p.v)) : `M${f(x(p.t))} ${f(y(p.v))}`).join("");
+    box.innerHTML = `<svg width="${w}" height="${H}" role="img" aria-label="${esc(say)}">
+      ${Array.from({ length: Math.round((y1 - y0) / gap) + 1 }, (_, i) => y0 + i * gap).map((v) => `<line x1="${L}" x2="${w - R}" y1="${f(y(v))}" y2="${f(y(v))}" class="grid"/><text x="${L - 9}" y="${f(y(v) + 4)}" text-anchor="end">${axis(v)}</text>`).join("")}
+      ${dateTicks(from, to, w < 520 ? 4 : 7).filter(([t]) => x(t) < w - 24 && x(t) > L + 6).map(([t, n]) => `<text x="${f(x(t))}" y="${H - 8}" text-anchor="middle">${n}</text>`).join("")}
+      ${M.map((m) => `<line x1="${L}" x2="${w - R}" y1="${f(y(m.v))}" y2="${f(y(m.v))}" class="mark"/>${named(m)}`).join("")}
+      ${dots.length ? "" : `<path d="${line}V${f(y(y0))}H${f(x(a))}Z" class="wash"/>`}<path d="${line}" class="line"/>
+      ${[...dots].sort((p, q) => p.pb - q.pb).map((d) => `<circle cx="${f(x(d.t))}" cy="${f(y(d.v))}" r="${d.pb ? 6 : 5}" class="${d.pb ? "d pb" : "d"}"/>`).join("")}${now ? `<circle cx="${f(x(now.t))}" cy="${f(y(now.v))}" r="10" class="now"/>` : ""}
+      <line class="cross" y1="${T}" y2="${H - B}" hidden/><circle class="hot" r="${dots.length ? 10 : 5}" hidden/></svg>`;
+    const s = $("svg", box), cr = $(".cross", s), h = $(".hot", s);
+    const near = (e) => { const b = s.getBoundingClientRect(), px = e.clientX - b.left, py = e.clientY - b.top, far = (d) => Math.hypot(x(d.t) - px, y(d.v) - py), d = dots.reduce((p, q) => far(q) < far(p) ? q : p); return far(d) < 48 ? d : null; };
+    s.onpointermove = (e) => {
+      let d;
+      if (dots.length) { d = near(e); s.style.cursor = d ? "pointer" : ""; if (!d) return s.onpointerleave(); }
+      else { const t = Math.max(a, Math.min(to, from + (e.clientX - s.getBoundingClientRect().left - L) / (w - L - R) * (to - from))); d = { t, v: at(t) }; cr.removeAttribute("hidden"); cr.setAttribute("x1", x(t)); cr.setAttribute("x2", x(t)); }
+      h.removeAttribute("hidden"); h.setAttribute("cx", x(d.t)); h.setAttribute("cy", y(d.v)); showTip(tips ? tips(d) : `<b>${fmt(d.v)}</b><span>${date(d.t)}</span>`, e);
+    };
+    s.onpointerleave = () => { cr.setAttribute("hidden", ""); h.setAttribute("hidden", ""); tip.hidden = true; };
+    if (dots.length) s.onclick = (e) => { const d = near(e); tip.hidden = true; if (d) on(d); };
+  };
+  const ro = new ResizeObserver(draw); ro.observe(box);
+  return { pick: (d) => { now = d; draw(); } };
+}
+
+/* The overview: progress, activity, combat achievements, pets and the collection log */
+function pOver(el, u) {
+  const me = link(u.displayName);
+  el.innerHTML = `<div class="ov"><div><section class="panel" id="o-g"></section><section id="o-a"></section></div>
+    <aside><section id="o-c"></section><section id="o-p"></section><section id="o-l"><div class="sec-h"><h2>Collection log</h2><a href="${me}/log">Open</a></div><div></div></section></aside></div>
+  <section class="top5"><div class="sec-h"><h2>Top bosses</h2><a href="${me}/bosses">All bosses</a></div><div id="o1"></div></section>`;
+  pGraph($("#o-g"), u); pFeed($("#o-a"), u); pAchievements($("#o-c"), u); pPets($("#o-p"), u);
+  fill($("#o-l > div:last-child"), logsOf(u), (l, x) => { const g = l[0].log; x.innerHTML = `<ol class="rank">${g.tabs.map((t) => `<li><div><a class="who" href="${me}/log/${enc(t.name)}">${esc(t.name)}</a><b>${t.obtained} <small>of ${t.total}</small></b></div><div class="track thin"><i style="width:${t.obtained / t.total * 100}%"></i></div></li>`).join("")}</ol>${l[0].drops ? '<p class="faint">From submitted drops, because there is no RuneProfile log yet.</p>' : ""}`; });
+  fill($("#o1"), bossRows(u), (l, x) => { x.innerHTML = l.length ? `<ol class="cards">${l.slice(0, 5).map((b) => `<li><div class="c-art">${bossM(b.m, 400)}</div><b>${num(b.h)}<small> EHB</small></b><span>${esc(bossName(b.m))}</span><em>${num(b.kc)} KC</em></li>`).join("")}</ol>` : '<p class="note">Not on WiseOldMan yet.</p>'; });
+}
+// The chosen graph and period stay the same when you open the next member
+const GRAPH = { m: "points", r: "365" }, GM = { points: "Points", ehb: "EHB", collections_logged: "Collection log" }, GR = { 90: "90 days", 365: "1 year", all: "All time" }, UNIT = { points: "points", ehb: "EHB", collections_logged: "log slots" };
+async function graphData(u, m) {
+  if (m === "points") {
+    const [l, r] = await Promise.all([points(), api("/ranks", 60).then(rows)]), mine = r.find((x) => +x.id === +u.rankId), next = nextRanks(u, r).points;
+    return { pts: pointLine(u, l), step: true, marks: [next, mine].filter((x) => +x?.pointRequirement).map((x) => ({ v: +x.pointRequirement, n: `${cap(x.name)} ${num(+x.pointRequirement)}` })), start: Date.parse(u.joinDate) < OLD_PB ? "Points from before October 2023 have no dates, so the line starts there." : "" };
+  }
+  const l = (await Promise.all(u.rsns.map((n) => womLine(n, m)))).filter((x) => x.length);
+  // Hours of main and alts are added up. A collection log belongs to one account, so that is the fullest one
+  return m === "ehb" ? { pts: addLines(l), note: l.length > 1 ? "Main and alts together, from WiseOldMan." : "From WiseOldMan." } : { pts: l.sort((a, b) => b.at(-1).v - a.at(-1).v)[0] || [], step: true, note: "From WiseOldMan." };
+}
+function pGraph(el, u) {
+  const draw = () => {
+    el.innerHTML = `<div class="sec-h"><h2>Progress</h2><div class="g-s">${seg(Object.entries(GM), GRAPH.m, "m", "What to show")}${seg(Object.entries(GR), GRAPH.r, "r", "Period")}</div></div><div class="g-b"></div>`;
+    fill($(".g-b", el), graphData(u, GRAPH.m), ({ pts, note, start, ...o }, x) => {
+      if (pts.length < 2) { x.innerHTML = `<p class="note">${GRAPH.m === "points" ? "No points yet." : "WiseOldMan has no history for this member yet."}</p>`; return; }
+      const to = Date.now(), a = to - GRAPH.r * 864e5, whole = !(a > pts[0].t), from = whole ? pts[0].t : a, end = pts.at(-1).v, was = (pts.findLast((p) => p.t <= from) || pts[0]).v, up = Math.round(end - was), unit = UNIT[GRAPH.m], cut = GRAPH.m === "ehb" && pts.some((p, i) => i && p.t > from && p.v < pts[i - 1].v - 3);
+      x.innerHTML = `<p class="g-n"><b>${num(end)}</b> ${unit}<span>${up < 0 ? "-" : "+"}${num(Math.abs(up))} ${whole ? "since " + date(from) : "in " + GR[GRAPH.r]}</span></p><div class="chart"></div>${(note ||= whole && start) ? `<p class="faint">${note}${cut ? " A sudden drop means that WiseOldMan changed its rates." : ""}</p>` : ""}`;
+      lineChart($(".chart", x), { ...o, pts, from, to, fmt: (v) => `${num(v)} ${unit}`, axis: num, say: `${GM[GRAPH.m]} from ${date(from)} until today: from ${num(was)} to ${num(end)}.` });
+    }, GRAPH.m === "points" ? "Loading all points. The first time takes a few seconds" : "Loading");
+  };
+  el.onclick = (e) => { const d = e.target.closest("button")?.dataset; if (!d?.m && !d?.r) return; const k = d.m ? "m" : "r"; GRAPH[k] = d[k]; draw(); $(`[data-${k}="${d[k]}"]`, el).focus({ preventScroll: true }); };
+  draw();
+}
+const CA_ICON = (n) => wikiIco(`Combat_Achievements_-_${enc(n.toLowerCase())}_tier_icon.png`);
+function pAchievements(el, u) {
+  el.innerHTML = '<div class="sec-h"><h2>Combat achievements</h2><span class="mu"></span></div><div></div>';
+  fill(el.lastChild, accounts(u), (l, x) => {
+    const f = l.map((a) => a.d.full).filter((a) => a.combatAchievements?.length).sort((a, b) => b.combatAchievementPoints - a.combatAchievementPoints)[0];
+    if (!f) { x.innerHTML = `<p class="note">Combat achievements and pets come from RuneProfile, and ${esc(u.displayName)} is not on it yet.</p>${u.rsns.length ? rpInvite(u.rsns, "How to show them here") : ""}`; return; }
+    $(".mu", el).textContent = `${f.combatAchievementTierReached || "No tier"}, ${num(f.combatAchievementPoints)} points`;
+    x.innerHTML = `<ul class="ca">${f.combatAchievements.map((t) => `<li class="${t.completed >= t.total ? "ok" : ""}">${CA_ICON(t.name)}<span>${esc(t.name)}</span><b>${t.completed}<small> of ${t.total}</small></b><div class="track thin"><i style="width:${t.completed / t.total * 100}%"></i></div></li>`).join("")}</ul>`;
+  });
+}
+function pPets(el, u) {
+  fill(el, logsOf(u), (l) => {
+    const p = l[0].log.tabs.flatMap((t) => t.pages.map((q) => ({ ...q, tab: t.name }))).find((q) => q.name === "All Pets"); if (!p) return el.remove();
+    el.innerHTML = `<div class="sec-h"><h2>Pets</h2><a href="${link(u.displayName)}/log/${enc(p.tab)}/${enc(p.name)}">${p.obtained} of ${p.total}</a></div><div class="slots pets">${p.items.map((i) => `<span class="slot ${i.quantity ? "" : "no"}" role="img" aria-label="${esc(i.name)}, ${i.quantity}" data-tip="${esc(i.name)}${i.quantity ? "" : ", missing"}"><img src="https://static.runelite.net/cache/item/icon/${+i.id}.png" alt="" loading="lazy">${i.quantity > 1 ? `<b>${num(i.quantity)}</b>` : ""}</span>`).join("")}</div>`;
+  }, "");
+}
+/* Everything a member did, newest first. What is ready shows at once, and the rest joins when it is there. */
+const LF = { all: ["All", () => 1], drop: ["Drops", (r) => r.k === "drop" && (r.d || r.v >= 1e6)], log: ["Log and pets", (r) => r.clog || r.pet], pb: ["PBs and diary", (r) => /^(pb|carry|diary)$/.test(r.k)], ev: ["Events and ranks", (r) => /^(event|bingo|rank)$/.test(r.k)] };
+function pFeed(el, u) {
+  const P = {}, st = { f: "all", n: 12 }, SRC = {
+    drops: dropRows(u).then((l) => l.map((r) => ({ k: "drop", ...r }))),
+    pbs: Promise.all([pbs(), api("/diarytimes", 60)]).then(([l, times]) => pbFeed(l, times, u.displayName)),
+    points: pointsOf(u).then((l) => l.filter((p) => /^(carry|event|bingo|diary)$/.test(p.k))),
+    ranks: api("/rankChanges/all").then((l) => rows(l).filter((c) => c.displayName === u.displayName && c.rankId_after > c.rankId_before).map((c) => ({ k: "rank", t: Date.parse(c.actionDate), to: c.rank_after, was: c.rank_before }))),
+  };
+  let wait = Object.keys(SRC).length;
+  el.innerHTML = `<div class="sec-h"><h2>Activity</h2>${seg(Object.entries(LF).map(([k, [n]]) => [k, n]), st.f, "f", "Show")}</div><div></div>`;
+  const draw = () => {
+    const L = feedRows(P).filter(LF[st.f][1]), box = el.lastChild;
+    box.innerHTML = L.length || !wait ? `<ul class="drops">${L.slice(0, st.n).map((r) => feedRow(r, u)).join("") || '<li class="empty">Nothing here yet.</li>'}</ul>` : "";
+    if (wait) box.insertAdjacentHTML("beforeend", `<p class="load">${L.length ? "Loading the rest" : BIG}</p>`); else if (L.length > st.n) box.insertAdjacentHTML("beforeend", '<button class="more">Show more</button>');
+  };
+  el.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.f) { st.f = b.dataset.f; st.n = 12; $$("[data-f]", el).forEach((x) => x.setAttribute("aria-pressed", x === b)); } else st.n += 20; draw(); if (!b.dataset.f) $(".more", el)?.focus({ preventScroll: true }); };
+  for (const k in SRC) SRC[k].then((l) => { P[k] = l; }).catch((e) => console.warn(e)).finally(() => { wait--; if (el.isConnected) draw(); });
+  draw();
+}
+const feedRow = (r, u) => {
+  if (r.k === "drop") return dropRow(r, u);
+  if (r.k === "rank") return `<li><span class="ico up">${rankIcon(r.to)}</span><div class="d-main"><b>Ranked up to ${esc(cap(r.to))}</b><span>${ago(r.t)}, from ${esc(cap(r.was))}</span></div><span class="val"></span><div class="d-end"></div></li>`;
+  if (r.k === "pb") { const i = pbInfo(r.p.b), w = mates(r.p, u); return `<li>${ico(bossIcon(i.m))}<div class="d-main"><b>${esc(i.n)}, ${size(r.p.n)}</b><span>${ago(r.t)}${w ? ", " + w : ""} <em class="tag">PB</em>${r.tier ? `<em class="tag">${TIERS[r.tier - 1]} diary</em>` : ""}${r.pts ? `<em class="tag">+${num(r.pts)} points</em>` : ""}</span></div><a class="val" href="${link(u.displayName)}/pbs/${i.m}/${r.p.n}">${pbTime(r.p.s)}</a><div class="d-end">${shot(r.p.img)}</div></li>`; }
+  const x = pointParts(r, u);
+  return `<li>${x.icon}<div class="d-main"><b>${x.name}</b><span>${[ago(r.t), ...x.sub].join(", ")}</span></div><span class="val">${x.val} <small>points</small></span><div class="d-end">${x.end}</div></li>`;
+};
 /* Points for everything: diary carries, events, bingo, Nitro. The log only has a note, so the note decides the kind. */
-const PK = { carry: "Diary carries", event: "Events", diary: "Own diary", bingo: "Bingo", nitro: "Nitro", other: "Other", drop: "Drops" };
+const PK = { carry: "Diary carries", event: "Events", diary: "Own diary", bingo: "Bingo", nitro: "Nitro", other: "Other", drop: "Drops" }, PK_ICON = { event: 1042, bingo: 1038 };
 const pointKind = (p) => {
   const n = p.note.toLowerCase().trim();
   if (/workshop/.test(n)) return "event";
@@ -497,13 +627,17 @@ const pointKind = (p) => {
   if (/diary/.test(n)) return "diary";
   return /bingo|captain|\bmvp\b/.test(n) ? "bingo" : "event";
 };
-const pointRow = (p, u) => {
+const pointParts = (p, u) => {
   const { pb, drop } = sourceOf(p), i = pb && pbInfo(pb.b), x = p.note.split(","), split = x.length > 2 && /^\d+$/.test(x.at(-1).trim()) ? +x.at(-1) : 0;
   const w = (pb?.who || drop?.who || []).filter((n) => normName(n) !== normName(u.displayName)), tier = TIERS.findIndex((t) => p.note.toLowerCase().startsWith(t.toLowerCase())) + 1 || +(/diary tier (\d)/i.exec(p.note)?.[1] || 0);
-  const icon = i ? ico(bossIcon(i.m)) : p.k === "drop" ? ico(itemId(x[0])) : tier >= 1 && tier <= 5 ? `<span class="ico">${tierIcon(tier)}</span>` : `<span class="ico pt-${p.k}" aria-hidden="true">${PK[p.k][0]}</span>`;
   const name = p.k === "carry" ? (tier ? TIERS[tier - 1] + " diary carry" : "Diary carry") : split ? x.slice(0, -2).join(",") : /diary tier/i.test(p.note) && tier ? TIERS[tier - 1] + " diary tier" : p.note.trim() || "No note";
-  return `<li>${icon}<div><b>${esc(name[0].toUpperCase() + name.slice(1))}</b><span class="mu">${[i && `${esc(i.n)}, ${size(pb.n)}, ${pbTime(pb.s)}`, w.length ? "with " + w.map(who).join(", ") : split > 1 ? `shared by ${split}` : "", date(p.t)].filter(Boolean).join(", ")}</span></div><span class="val ${p.p < 0 ? "minus" : ""}">${p.p < 0 ? "-" : "+"}${num(Math.abs(p.p))}</span><div class="f-e">${pb ? shot(pb.img) : drop ? shot(drop.img, drop.id) : ""}</div></li>`;
+  return {
+    icon: i ? ico(bossIcon(i.m)) : p.k === "drop" ? ico(itemId(x[0])) : tier >= 1 && tier <= 5 ? `<span class="ico">${tierIcon(tier)}</span>` : PK_ICON[p.k] ? ico(PK_ICON[p.k]) : `<span class="ico pt-${p.k}" aria-hidden="true">${PK[p.k][0]}</span>`,
+    name: esc(cap1(name)), val: `${p.p < 0 ? "-" : "+"}${num(Math.abs(p.p))}`, end: pb ? shot(pb.img) : drop ? shot(drop.img, drop.id) : "",
+    sub: [i && `${esc(i.n)}, ${size(pb.n)}, ${pbTime(pb.s)}`, w.length ? "with " + w.map(who).join(", ") : split > 1 ? `shared by ${split}` : ""].filter(Boolean),
+  };
 };
+const pointRow = (p, u) => { const x = pointParts(p, u); return `<li>${x.icon}<div><b>${x.name}</b><span class="mu">${[...x.sub, date(p.t)].join(", ")}</span></div><span class="val ${p.p < 0 ? "minus" : ""}">${x.val}</span><div class="f-e">${x.end}</div></li>`; };
 // The points still show when the drops cannot be loaded, only without teammates and pictures
 const pointsOf = (u) => Promise.all([points(), loadSources().catch(() => {})]).then(([l]) => l.filter((p) => normName(p.n) === normName(u.displayName)).map((p) => ({ ...p, k: pointKind(p) })));
 function pPoints(el, u, f) {
@@ -519,7 +653,6 @@ function pPoints(el, u, f) {
     draw();
   }, "Loading all points. The first time takes a few seconds");
 }
-function pDrops(el, u) { dropPanel(el, u, 30); }
 function pBosses(el, u) {
   const st = { by: "h", y: "all" };
   fill(el, bossRows(u), (all) => {
@@ -571,36 +704,119 @@ function pLog(el, u, tab, page) {
 
 /* PBs: the same bosses, order, names and time format for everybody */
 const pbSizes = (all, times) => { const m = {}; for (const p of all) (m[p.b] ??= new Set()).add(p.n); for (const t of times) (m[t.name] ??= new Set()).add(+t.scale); return Object.keys(m).sort((a, b) => pbInfo(a).i - pbInfo(b).i || a.localeCompare(b)).map((b) => ({ b, ...pbInfo(b), sizes: [...m[b]].sort((x, y) => x - y) })); };
-function pPbs(el, u) {
+const placeTag = (r) => r ? `<b class="plc${r.n < 4 ? " p" + r.n : ""}">#${r.n}</b>` : "";
+const tierTag = (t) => t ? `<span class="nw">${tierIcon(t)}${TIERS[t - 1]}</span>` : "";
+// Pages such as imgur.com/abc hold a picture, but are not one
+const isPic = (u) => /\.(png|jpe?g|gif|webp)(\?|$)/i.test(u) && !/\/\/(www\.)?(imgur|gyazo)\.com\//.test(u);
+function pPbs(el, u, m, n) {
   fill(el, Promise.all([pbs(), api("/diarytimes", 60)]), ([all, times]) => {
-    const best = Object.fromEntries(bestPbs(all, u.displayName).map((p) => [p.b + "|" + p.n, p])), L = pbSizes(all, times), st = { all: false };
-    const n = Object.keys(best).length, tot = sum(L, (x) => x.sizes.length);
-    const draw = () => {
+    const me = link(u.displayName), L = pbSizes(all, times), B = pbBoards(all), best = ownBest(all, u), own = pbRuns(all, u.displayName), key = (x, s) => x.b + "|" + s, day2 = 1728e5;
+    const rank = Object.fromEntries(L.flatMap((x) => x.sizes.map((s) => [key(x, s), pbPlace(B[key(x, s)], u.displayName)])));
+    // It opens with the best place in the clan. A place among a handful of teams says little, so those come last
+    const good = (r) => !r ? 9 : r.of < 5 ? 2 + r.n / 10 : (r.n - 1) / r.of;
+    const tops = L.flatMap((x) => x.sizes.filter((s) => best[key(x, s)]).map((s) => ({ m: x.m, n: s, r: rank[key(x, s)] }))).sort((a, b) => good(a.r) - good(b.r) || (b.r?.of || 0) - (a.r?.of || 0));
+    const st = { m: m === "all" || m === "game" || L.some((x) => x.m === m) ? m : tops[0]?.m || "all", n: m ? +n : tops[0]?.n, all: false };
+    const have = tops.length, tot = sum(L, (x) => x.sizes.length), bossBest = (x) => tops.find((t) => t.m === x.m);
+    el.innerHTML = `<select class="log-s" aria-label="Boss"><option value="all">All PBs, ${have} of ${tot}</option>${L.map((x) => `<option value="${x.m}">${esc(x.n)}${bossBest(x)?.r ? `, #${bossBest(x).r.n}` : ""}</option>`).join("")}<option value="game">Times in the game</option></select>
+      <div class="log"><div class="log-l pb-l" role="group" aria-label="Bosses"><button data-m="all">All PBs<span>${have}/${tot}</span></button>${L.map((x) => { const t = bossBest(x); return `<button data-m="${x.m}" class="${t ? "" : "zero"}">${ico(bossIcon(x.m))}<em>${esc(x.n)}</em>${placeTag(t?.r)}</button>`; }).join("")}<button data-m="game">Times in the game</button></div><div class="pb-r"></div></div>`;
+    const box = $(".pb-r", el);
+
+    const table = () => {
       let k = 0;
-      const body = L.map((x) => { const S = x.sizes.filter((s) => st.all || best[x.b + "|" + s]); if (!S.length) return ""; k++; return S.map((s, i) => { const p = best[x.b + "|" + s], t = p ? tierOf(times, x.b, s, p.s) : null; return `<tr class="${k % 2 ? "alt" : ""}"><td class="nw bn">${i ? "" : ico(bossIcon(x.m)) + esc(x.n)}</td><td class="nw">${size(s)}</td><td class="r t ${p ? "" : "none"}">${p ? pbTime(p.s) : "-"}</td><td class="nw">${t ? tierIcon(t) + TIERS[t - 1] : `<span class="none">${t === null ? "" : "-"}</span>`}</td><td class="hide-s">${p ? p.who.filter((w) => normName(w) !== normName(u.displayName)).map(who).join(", ") : ""}</td><td class="nw hide-s">${p ? date(p.t) : ""}</td><td>${p ? shot(p.img) : ""}</td></tr>`; }).join(""); }).join("");
-      el.innerHTML = `<div class="tools">${seg([["0", "Own PBs"], ["1", "All bosses"]], +st.all, "all", "Show")}<span class="faint">Best time for ${n} of ${tot} boss and team sizes</span></div>${body ? `<div class="scroll"><table class="pb"><thead><tr><th>Boss</th><th>Team</th><th class="r">Time</th><th>Diary</th><th class="hide-s">With</th><th class="hide-s">Date</th><th>Proof</th></tr></thead><tbody>${body}</tbody></table></div>` : `<p class="note">${esc(u.displayName)} has no approved PBs yet.</p>`}`;
+      const body = L.map((x) => { const S = x.sizes.filter((s) => st.all || best[key(x, s)]); if (!S.length) return ""; k++; return S.map((s, i) => { const p = best[key(x, s)], t = p ? tierOf(times, x.b, s, p.s) : null, r = rank[key(x, s)]; return `<tr class="${k % 2 ? "alt" : ""}"><td class="bn">${i ? "" : `<div>${ico(bossIcon(x.m))}<span>${esc(x.n)}</span></div>`}</td><td class="nw">${size(s)}</td><td class="r t ${p ? "" : "none"}">${p ? `<a href="${me}/pbs/${x.m}/${s}">${pbTime(p.s)}</a>` : "-"}</td><td class="r n nw">${r ? `${placeTag(r)}<span class="hide-s mu"> of ${r.of}</span>` : ""}</td><td class="nw">${t ? `${tierIcon(t)}<span class="hide-s">${TIERS[t - 1]}</span>` : `<span class="none">${t === null ? "" : "-"}</span>`}</td><td class="hide-m">${p ? p.who.filter((w) => normName(w) !== normName(u.displayName)).map(who).join(", ") : ""}</td><td class="nw hide-m">${p ? pbDate(p.t) : ""}</td></tr>`; }).join(""); }).join("");
+      box.innerHTML = `<div class="tools">${seg([["0", "Own PBs"], ["1", "All bosses"]], +st.all, "all", "Show")}<span class="faint">Best time for ${have} of ${tot} boss and team sizes</span></div>${body ? `<div class="scroll"><table class="pb pb-all"><thead><tr><th>Boss</th><th>Team</th><th class="r">Time</th><th class="r"><span class="hide-s">Clan rank</span><span class="show-s">Rank</span></th><th>Diary</th><th class="hide-m">With</th><th class="hide-m">Date</th></tr></thead><tbody>${body}</tbody></table></div>` : `<p class="note">${esc(u.displayName)} has no approved PBs yet. Submit one with /pbsubmission on Discord.</p>`}`;
     };
-    el.onclick = (e) => { const b = e.target.closest("[data-all]"); if (b) { st.all = b.dataset.all === "1"; draw(); } };
+
+    const one = (x) => {
+      const k = key(x, st.n), p = best[k], r = rank[k], R = own.filter((q) => q.b === x.b && q.n === st.n), first = B[k]?.[0], d = times.find((t) => t.name === x.b && +t.scale === st.n), g = d ? diaryGoals(d) : [], t = p && d ? tierOf(times, x.b, st.n, p.s) : 0, nx = g.findIndex((v, i) => i >= t && v != null);
+      const goal = !d ? "" : nx < 0 ? '<p class="win">Every diary tier is done</p>' : `<p class="mu">Next diary tier: ${TIERS[nx]}, ${goalTime(g[nx])}${p ? `. That is ${pbTime(p.s - g[nx])} faster` : ""}</p>`;
+      const record = first && `<p>The clan record is <b>${pbTime(first.s)}</b> by ${names(first.who)}.</p>`, chart = R.length > 1 && R.at(-1).t - R[0].t > day2;
+      box.innerHTML = `${x.sizes.length > 1 ? `<div class="sizes" role="group" aria-label="Team size">${x.sizes.map((s) => { const q = best[key(x, s)], v = rank[key(x, s)]; return `<button data-n="${s}" aria-pressed="${s === st.n}"><span>${size(s)}${placeTag(v)}</span><b class="${q ? "" : "none"}">${q ? pbTime(q.s) : "No time yet"}</b></button>`; }).join("")}</div>` : ""}
+        <div class="pb-2"><section class="panel pb-own">${bossM(x.m, 500, "boss")}<div><h2>${esc(x.n)}</h2><p class="mu">${size(st.n)}</p><p class="pb-t">${p ? pbTime(p.s) : "No time yet"}</p>${p ? `<p class="pb-d">${tierTag(t)}<span>${pbDate(p.t)}</span></p>` : ""}${goal}</div></section>
+        <section class="panel"><h2>Clan rank</h2>${r ? `<p class="pb-t">${placeTag(r)}<small> of ${plural(r.of, st.n > 1 ? "team" : "member")}</small></p>${r.n === 1 ? `<p class="win">This is the clan record.</p>${B[k][1] ? `<p class="mu">${pbTime(B[k][1].s - r.p.s)} faster than the next ${st.n > 1 ? "team" : "member"}</p>` : ""}` : `<p>${pbTime(r.p.s - first.s)} behind the record</p>${record}`}${r.p.s > p.s ? `<p class="mu">With ${pbTime(r.p.s)}, because somebody from the PB team left the clan.</p>` : ""}` : `<p class="pb-t none">-</p>${p ? '<p class="mu">Somebody from this team left the clan, so this time is not in the hiscores. It still counts for the diary.</p>' : ""}${record || ""}`}
+          ${first ? `<a href="#leaderboards/pbs/${x.m}/${st.n}">Open the hiscores</a>` : ""}</section></div>
+        ${chart ? `<section class="panel"><div class="sec-h"><h2>PB over time</h2><span class="legend"><span><i class="lg pb"></i>PB</span><span><i class="lg"></i>Other submitted time</span></span></div><div class="chart"></div><p class="faint">Click a dot to see the team and the screenshot.</p></section>` : ""}
+        ${p ? `<section class="run" aria-live="polite"></section>` : ""}
+        ${R.length > 1 ? `<section><div class="sec-h"><h2>All submitted times</h2><span class="faint">${R.length}</span></div><div class="scroll"><table class="pb z"><thead><tr><th>Date</th><th class="r">Time</th><th class="r">Difference</th><th class="hide-s">With</th></tr></thead><tbody></tbody></table></div><button class="more" ${R.length > 8 ? "" : "hidden"}>Show all ${R.length} times</button></section>` : ""}`;
+      if (!p) return;
+      const show = (q) => {
+        const pic = picture(q.img), im = pic && isPic(pic), w = mates(q, u), tq = d ? tierOf(times, x.b, st.n, q.s) : 0, run = $(".run", box);
+        run.innerHTML = `${im ? `<a class="shot" href="${esc(pic)}" target="_blank" rel="noopener"><img src="${esc(pic)}" alt="Screenshot of this time" referrerpolicy="no-referrer"></a>` : ""}<div><h2>${pbTime(q.s)}</h2><p class="pb-d">${tierTag(tq)}<span>${pbDate(q.t)}</span></p>${w ? `<p>${cap1(w)}</p>` : ""}<p class="mu">${q.d == null ? "The first submitted time" : q.d < 0 ? `PB, ${pbTime(-q.d)} faster than before` : q.d ? `${pbTime(q.d)} slower than the PB at that time` : "The same time as the PB"}</p>${im ? "" : shot(q.img) || '<p class="faint">The screenshot is no longer online.</p>'}</div>`;
+        // Pictures that were removed come back as a tiny one that says so
+        const i = $("img", run), gone = () => { i.closest("a").remove(); run.lastChild.insertAdjacentHTML("beforeend", '<p class="faint">The screenshot is no longer online.</p>'); }; if ($(".shot", run)) { i.onerror = gone; i.onload = () => { if (i.naturalWidth < 200) gone(); }; }
+        $$("[data-run]", box).forEach((b) => b.setAttribute("aria-pressed", +b.dataset.run === q.id));
+      };
+      const now = R.find((q) => q.id === p.id) || R.at(-1), D = R.map((q) => ({ t: q.t, v: q.s, pb: q.pb, q })); let c = null, per = 8;
+      const list = () => { const b = $("tbody", box); if (b) b.innerHTML = [...R].reverse().slice(0, per).map((q) => `<tr><td class="nw">${pbDate(q.t)}</td><td class="r t"><button class="link" data-run="${q.id}" aria-pressed="false">${pbTime(q.s)}</button></td><td class="r n nw ${q.pb ? "win" : "mu"}">${q.d == null ? "First" : q.d < 0 ? "-" + pbTime(-q.d) : q.d ? "+" + pbTime(q.d) : "Same"}</td><td class="hide-s">${mates(q, u).replace(/^with /, "")}</td></tr>`).join(""); };
+      const pick = (q, go) => { show(q); c?.pick(D.find((e) => e.q === q)); if (go) $(".run", box).scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); };
+      list(); pick(now);
+      if (chart) c = lineChart($(".chart", box), { pts: D.filter((e) => e.pb), dots: D, now: D.find((e) => e.q === now), from: R[0].t - (Date.now() - R[0].t) * .02, to: Date.now(), fmt: pbTime, axis: goalTime, clock: true, step: true, on: (e) => pick(e.q, true), tips: (e) => `<b>${pbTime(e.v)}</b><span>${pbDate(e.t)}</span>${st.n > 1 ? `<span>${esc(e.q.who.join(", "))}</span>` : ""}`, say: `PB from ${pbTime(R[0].s)} to ${pbTime(p.s)}. Every time is in the table below.` });
+      box.onclick = (e) => { const b = e.target.closest("[data-run], .more"); if (!b) return; if (b.dataset.run) return pick(R.find((q) => q.id === +b.dataset.run), true); per = R.length; list(); b.hidden = true; };
+    };
+
+    const go = () => {
+      const x = L.find((y) => y.m === st.m); if (x && !x.sizes.includes(st.n)) st.n = bossBest(x)?.n ?? x.sizes[0];
+      $$("[data-m]", el).forEach((b) => b.setAttribute("aria-pressed", b.dataset.m === st.m)); $(".log-s", el).value = st.m; box.onclick = null; box._n = (box._n || 0) + 1; // answers for the page before this one come too late
+      history.replaceState(null, "", `${me}/pbs/${st.m}${x ? "/" + st.n : ""}`);
+      x ? one(x) : st.m === "game" ? gameTimes(box, u) : table();
+    };
+    el.onclick = (e) => { const b = e.target.closest("button"), q = b?.dataset; if (!q) return; if (q.m) { st.m = q.m; st.n = null; } else if (q.n) st.n = +q.n; else if (q.all) st.all = q.all === "1"; else return; go(); if (q.n) $(`[data-n="${q.n}"]`, box)?.focus({ preventScroll: true }); if (q.all) $(`[data-all="${q.all}"]`, box)?.focus({ preventScroll: true }); };
+    el.onchange = (e) => { if (e.target.matches(".log-s")) { st.m = e.target.value; st.n = null; go(); } };
+    go();
+  });
+}
+/* The best times the game itself keeps, from RuneProfile */
+const gameName = (p) => { const k = p.label.replace(/^Personal Best/, "").replace(/[()]/g, "").trim(); return /corrupted/i.test(k) ? "Corrupted Gauntlet" : /phosani/i.test(k) ? "Phosani's Nightmare" : p.page + (k ? ", " + k.toLowerCase() : ""); };
+const gameSize = (n) => /^\d$/.test(n) ? size(+n) : /^\d players$/.test(n) ? size(parseInt(n)) : /^[\d+-]+$/.test(n) ? n + " players" : n;
+function gameTimes(el, u) {
+  fill(el, accounts(u), (l) => {
+    const n = (a) => (a.d.full.personalBests?.length || 0) + (a.d.full.personalBestTables?.length || 0) * 5, A = l.filter(n).sort((a, b) => n(b) - n(a)); let at = 0;
+    if (!A.length) { el.innerHTML = l.length ? `<p class="note">RuneProfile has no times of ${esc(u.displayName)} yet.</p>` : `<p class="note">These times come from RuneProfile, and ${esc(u.displayName)} is not on it yet.</p>${u.rsns.length ? rpInvite(u.rsns, "How to show them here", "rp-pb") : ""}`; return; }
+    const draw = () => {
+      const f = A[at].d.full, P = f.personalBests || [], T = [...(f.personalBestTables || [])].sort((a, b) => pbInfo(a.page).i - pbInfo(b.page).i || a.page.localeCompare(b.page));
+      el.innerHTML = `${A.length > 1 ? seg(A.map((a, i) => [i, esc(a.rsn)]), at, "acc", "Account") : ""}<p class="note">The best times the game itself keeps, from RuneProfile. The team can be anybody, so there is no clan rank here.</p>
+        ${T.length ? `<div class="gt">${T.map((t) => `<section class="panel"><h2>${ico(bossIcon(snake(t.page)))}${esc(t.page)}</h2><table class="pb"><thead><tr><th></th>${t.columns.map((c) => `<th class="r">${esc(c || "Time")}</th>`).join("")}</tr></thead><tbody>${t.rows.map((r) => `<tr><td class="nw">${esc(gameSize(r.label))}</td>${r.seconds.map((s) => `<td class="r t ${s ? "" : "none"}">${s ? pbTime(s) : "-"}</td>`).join("")}</tr>`).join("")}</tbody></table></section>`).join("")}</div>` : ""}
+        ${P.length ? `<ul class="gl">${P.map((p) => `<li>${ico(bossIcon(snake(p.page)))}<span>${esc(gameName(p))}</span><b>${pbTime(p.seconds)}</b></li>`).join("")}</ul>` : ""}`;
+    };
+    el.onclick = (e) => { const b = e.target.closest("[data-acc]"); if (b) { at = +b.dataset.acc; draw(); $(`[data-acc="${at}"]`, el).focus({ preventScroll: true }); } };
     draw();
   });
 }
+
+/* The clan diary: a card per time, always in the same place, so two members are easy to compare */
+const ownBest = (all, u) => Object.fromEntries(bestPbs(all, u.displayName).map((p) => [p.b + "|" + p.n, p]));
+const inOrder = (times) => [...times].sort((a, b) => pbInfo(a.name).i - pbInfo(b.name).i || a.scale - b.scale);
+const goalTime = (s) => pbTime(s).replace(".00", "");
+// The people in a time, without the member whose page it is. Somebody who left the clan has no name in it any more
+const mates = (p, u) => { const w = p.who.filter((n) => normName(n) !== normName(u.displayName)), gone = Math.max(0, p.n - p.who.length); return [w.length && "with " + names(w), gone && (w.length ? `and ${gone} who left the clan` : `with ${plural(gone, "member")} who left the clan`)].filter(Boolean).join(" "); };
 function pDiary(el, u) {
   fill(el, Promise.all([pbs(), api("/diarytimes", 60)]), ([all, times]) => {
-    const best = Object.fromEntries(bestPbs(all, u.displayName).map((p) => [p.b + "|" + p.n, p])), T = [...times].sort((a, b) => pbInfo(a.name).i - pbInfo(b.name).i || a.scale - b.scale);
-    const max = sum(T, (d) => TIER_POINTS[d.maxDifficulty - 1] || 0), masters = T.filter((d) => +d.maxDifficulty === 5).length;
-    el.innerHTML = `<dl class="figs wide"><div><dt>Diary points</dt><dd>${u.diaryPoints || 0}<small> of ${max}</small></dd></div><div><dt>Master times</dt><dd>${u.masterDiaryPoints || 0}<small> of ${masters}</small></dd></div></dl>
-    <div class="scroll"><table class="pb"><thead><tr><th>Boss</th><th>Team</th><th class="r">Own time</th><th>Tier</th><th class="r">Next goal</th><th class="r">Faster by</th></tr></thead><tbody>${T.map((d, i) => { const x = pbInfo(d.name), p = best[d.name + "|" + d.scale], g = diaryGoals(d), t = p ? tierOf(times, d.name, +d.scale, p.s) : 0, nx = g.findIndex((v, j) => j >= t && v != null); return `<tr class="${i % 2 ? "" : "alt"}"><td class="nw bn">${ico(bossIcon(x.m))}${esc(x.n)}</td><td class="nw">${size(+d.scale)}</td><td class="r t ${p ? "" : "none"}">${p ? pbTime(p.s) : "-"}</td><td class="nw">${t ? tierIcon(t) + TIERS[t - 1] : '<span class="none">-</span>'}</td><td class="r nw">${nx < 0 ? '<span class="win">Finished</span>' : `${TIERS[nx]} ${pbTime(g[nx]).replace(".00", "")}`}</td><td class="r n nw">${nx < 0 || !p ? "" : pbTime(p.s - g[nx])}</td></tr>`; }).join("")}</tbody></table></div>`;
+    const best = ownBest(all, u), T = inOrder(times), max = sum(T, (d) => TIER_POINTS[d.maxDifficulty - 1] || 0), masters = T.filter((d) => +d.maxDifficulty === 5).length;
+    el.innerHTML = `<dl class="figs wide"><div><dt>Diary points</dt><dd>${u.diaryPoints || 0}<small> of ${max}</small></dd></div><div><dt>Master times</dt><dd>${u.masterDiaryPoints || 0}<small> of ${masters}</small></dd></div><div><dt>Diary tier</dt><dd>${esc(u.flavourText || "None yet")}</dd></div></dl>
+    <ul class="dia">${T.map((d) => {
+      const x = pbInfo(d.name), p = best[d.name + "|" + d.scale], g = diaryGoals(d), t = p ? tierOf(times, d.name, +d.scale, p.s) : 0, of = TIER_POINTS[d.maxDifficulty - 1] || 0, nx = g.findIndex((v, i) => i >= t && v != null), w = p ? mates(p, u) : "";
+      return `<li class="${t >= d.maxDifficulty ? "full" : t ? "" : "zero"}"><div class="dia-h">${ico(bossIcon(x.m))}<h3>${esc(x.n)}<span>${size(+d.scale)}</span></h3><b>${t ? TIER_POINTS[t - 1] : 0}<small> of ${of}</small></b></div>
+        <div class="dia-t">${p ? `<a href="${link(u.displayName)}/pbs/${x.m}/${d.scale}">${pbTime(p.s)}</a>` : '<span class="none">No time yet</span>'}${t ? `<span>${tierIcon(t)}${TIERS[t - 1]}</span>` : ""}</div>
+        <p class="dia-w">${p ? `${w ? `<span>${cap1(w)}</span>` : `<span>${pbDate(p.t)}</span>`}${shot(p.img)}` : ""}</p>
+        <ol>${g.map((v, i) => v == null ? "" : `<li class="${i < t ? "ok" : i === nx ? "next" : ""}"><i role="img" aria-label="${i < t ? "Done" : "Not done"}"></i><span>${tierIcon(i + 1)}${TIERS[i]}</span><em>${i === nx && p ? `${pbTime(p.s - v)} faster` : ""}</em><span class="g">${goalTime(v)}</span><b>+${i + 1}</b></li>`).join("")}</ol></li>`;
+    }).join("")}<li class="dia-n"><h3>How it works</h3><p>Beat a time with a clan team and submit it with /pbsubmission on Discord. A faster tier also gives the points of the tiers under it.</p><a class="btn ghost" href="#diary">Rules and rewards</a></li></ul>`;
   });
 }
+
+/* Events: totals and awards over everything, then each event */
 function pEvents(el, u) {
   fill(el, Promise.all([winners(), eventList().then((l) => Promise.all(l.filter((e) => e.end < Date.now()).map((e) => eventData(e.id).catch(() => null))))]), ([w, evs]) => {
     const keys = new Set([u.displayName, ...u.rsns].map(hofKey)), won = w.filter((x) => x.who.some((n) => keys.has(hofKey(n))));
     const played = evs.filter(Boolean).map((e) => { const p = e.players.find((x) => normName(x.name) === normName(u.displayName)), l = e.players.filter((x) => x.in || x === p); return p && { e, p, t: e.teams.find((x) => x.id === p.team), mvp: l.indexOf(p) + 1, of: l.length }; }).filter(Boolean);
-    el.innerHTML = (played.map(({ e, p, t, mvp, of }) => `<section class="panel"><div class="sec-h"><h2>${esc(e.name)}</h2><a href="#event/${e.id}">Open event</a></div>
+    const A = eventAwards(u.displayName, played), top = [...played].sort((a, b) => a.mvp - b.mvp)[0], hrs = sum(played, (x) => x.p.ehb), fig = (t, v, s = "") => `<div><dt>${t}</dt><dd>${v}${s ? `<small> ${s}</small>` : ""}</dd></div>`;
+    el.innerHTML = `${played.length ? `<dl class="figs wide six">${fig("Events won", won.length) + fig("Best MVP place", top.mvp, `of ${top.of}`) + fig("Tile points", dec(sum(played, (x) => x.p.pts))) + fig("Drops", sum(played, (x) => x.p.drops)) + fig("Hours bossed", hrs ? dec(hrs) : "-")}</dl>` : ""}
+      ${A.length ? `<section><div class="sec-h"><h2>Awards</h2><span class="faint">From ${played.map((x) => esc(x.e.name)).join(" and ")}</span></div><ul class="fun aw">${A.map((a) => `<li>${a.who ? ava(a.who) : ico(a.icon)}<div><h3>${a.t}</h3><p>${a.who ? who(a.who) : esc(a.x)}</p><span>${esc(a.y)}</span></div></li>`).join("")}</ul></section>` : ""}
+      ${played.map(({ e, p, t, mvp, of }) => `<section class="panel"><div class="sec-h"><h2>${esc(e.name)}</h2><a href="#event/${e.id}">Open event</a></div>
       <p>${esc(t.name)}, place ${e.teams.indexOf(t) + 1} of ${e.teams.length}</p>
-      <dl class="figs wide"><div><dt>MVP place</dt><dd>${mvp}<small> of ${of}</small></dd></div><div><dt>Tile points</dt><dd>${dec(p.pts)}</dd></div><div><dt>Drops</dt><dd>${p.drops}</dd></div><div><dt>Hours bossed</dt><dd>${p.ehb ? dec(p.ehb) : "-"}</dd></div></dl>
-      ${p.top.length ? `<ol class="bars">${p.top.map((b) => `<li><span class="b-n">${ico(bossIcon(b.m))}${esc(bossName(b.m))}</span><span class="track"><i style="width:${b.h / p.top[0].h * 100}%"></i></span><b>${dec(b.h)} h</b><span class="b-i faint">${num(b.kc)} KC</span></li>`).join("")}</ol>` : ""}</section>`).join("") || `<p class="note">${esc(u.displayName)} did not play in the events of 2026 that are on the new bingo site.</p>`)
-      + `<section><div class="sec-h"><h2>Events won</h2><span class="faint">${won.length}</span></div>${won.length ? `<ul class="hof">${won.map((x) => `<li><b>${esc(x.team)}</b><span>${esc(x.n)}${x.d ? ", " + esc(x.d) : ""}</span></li>`).join("")}</ul>` : '<p class="note">No wins in the hall of fame under this name.</p>'}</section>`;
+      <dl class="figs wide">${fig("MVP place", mvp, `of ${of}`)}${fig("Tile points", dec(p.pts))}${fig("Drops", p.drops)}${fig("Hours bossed", p.ehb ? dec(p.ehb) : "-")}</dl>
+      ${p.top.length ? `<ol class="bars">${p.top.map((b) => `<li><span class="b-n">${ico(bossIcon(b.m))}${esc(bossName(b.m))}</span><span class="track"><i style="width:${b.h / p.top[0].h * 100}%"></i></span><b>${dec(b.h)} h</b><span class="b-i faint">${num(b.kc)} KC</span></li>`).join("")}</ol>` : ""}</section>`).join("") || `<p class="note">${esc(u.displayName)} did not play in the events of 2026 that are on the new bingo site.</p>`}
+      <section><div class="sec-h"><h2>Events won</h2><span class="faint">${won.length}</span></div>${won.length ? `<ul class="hof">${won.map((x) => `<li><b>${esc(x.team)}</b><span>${esc(x.n)}${x.d ? ", " + esc(x.d) : ""}</span></li>`).join("")}</ul>` : '<p class="note">No wins in the hall of fame under this name.</p>'}</section>`;
+    avatars();
   });
 }
 function pActivity(el, u) {
@@ -668,10 +884,10 @@ function leaderboards(tab = "pbs", from, to) {
   else if (tab === "log") fill(el, Promise.all([wom(`/groups/${GROUP}/hiscores?metric=collections_logged&limit=100`), users()]), ([l]) => { const m = {}; for (const r of l) { const n = nameOf(r.player.displayName), v = r.data.score ?? r.data.value ?? 0; if (v > (m[n]?.v || 0)) m[n] = { name: n, v }; } top100(Object.values(m).sort((a, b) => b.v - a.v), num, "Slots filled", [{ h: "", v: (r) => userOf(r.name) ? `<a href="${link(r.name)}/log">Open log</a>` : "", c: "r nw" }])(el); });
   else if (tab === "wins") fill(el, winners(), (w) => { const l = winTally(w); top100(l, num, "Wins", [{ h: "Events", v: (r) => esc(r.wins.map((x) => `${x.n}${x.d ? " " + x.d : ""}`).join(", ")), c: "mu hide-s" }])(el); });
   else fill(el, Promise.all([pbs(), api("/diarytimes", 60).catch(() => [])]), ([all, times]) => {
-    const L = pbSizes(all.filter((p) => p.ok), []); let b = 0, s = null;
+    const L = pbSizes(all.filter((p) => p.ok), []), B = pbBoards(all); let b = Math.max(0, L.findIndex((x) => x.m === from)), s = +to;
     const draw = () => {
       const x = L[b]; if (!x.sizes.includes(s)) s = x.sizes[0];
-      const seen = new Set(), R = all.filter((p) => p.ok && p.b === x.b && p.n === s).sort((p, q) => p.s - q.s || p.t - q.t).filter((p) => { const k = p.who.map(normName).sort().join(); return !seen.has(k) && seen.add(k); });
+      const R = B[x.b + "|" + s]; history.replaceState(null, "", `#leaderboards/pbs/${x.m}/${s}`);
       const [sb, sf] = scene("dawn", b + 2, 1240, 420, 0.4), top = R.slice(0, 3), inDiary = times.some((d) => d.name === x.b && +d.scale === s);
       const step = (p, i) => `<li class="p${i + 1}"><div class="pod-n"><div class="hs-a">${p.who.map(ava).join("")}</div><b>${p.who.map(who).join(", ")}</b></div><div class="pod-b"><strong>${pbTime(p.s)}</strong><span>${["1st", "2nd", "3rd"][i]}</span></div></li>`;
       el.innerHTML = `<div class="tools"><select aria-label="Boss">${L.map((y, i) => `<option value="${i}" ${i === b ? "selected" : ""}>${esc(y.n)}</option>`).join("")}</select>${seg(x.sizes.map((n) => [n, size(n)]), s, "n", "Team size")}</div>
@@ -744,7 +960,9 @@ burger.onclick = () => burger.setAttribute("aria-expanded", nav.classList.toggle
 subB.onclick = () => subB.setAttribute("aria-expanded", sub.classList.toggle("open"));
 document.addEventListener("click", (e) => { if (!sub.contains(e.target)) { sub.classList.remove("open"); subB.setAttribute("aria-expanded", false); } if (!e.target.closest(".find")) flist.hidden = true; });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { shut(); $(".rp-more :focus, .how :focus")?.blur(); } });
-find.oninput = find.onfocus = () => { const q = find.value.toLowerCase().trim(), s = (u) => [u.displayName, ...u.rsns].map((n) => n.toLowerCase()), h = USERS.filter((u) => s(u).some((n) => n.includes(q))).sort((a, b) => s(b).some((n) => n.startsWith(q)) - s(a).some((n) => n.startsWith(q)) || b.points - a.points).slice(0, 8); flist.hidden = !q; flist.innerHTML = h.map((u) => `<a href="${link(u.displayName)}">${esc(u.displayName)}<span>${esc(cap(u.rank_name))}</span></a>`).join("") || "<p>Nobody found.</p>"; };
+// On a member's page the search keeps the tab and the boss you are looking at, so members are easy to compare
+const sameTab = () => { const h = location.hash.split("/"); return h[0] === "#player" ? h.slice(2).map((x) => "/" + x).join("") : ""; };
+find.oninput = find.onfocus = () => { const q = find.value.toLowerCase().trim(), s = (u) => [u.displayName, ...u.rsns].map((n) => n.toLowerCase()), h = USERS.filter((u) => s(u).some((n) => n.includes(q))).sort((a, b) => s(b).some((n) => n.startsWith(q)) - s(a).some((n) => n.startsWith(q)) || b.points - a.points).slice(0, 8); flist.hidden = !q; flist.innerHTML = h.map((u) => `<a href="${link(u.displayName)}${esc(sameTab())}">${esc(u.displayName)}<span>${esc(cap(u.rank_name))}</span></a>`).join("") || "<p>Nobody found.</p>"; };
 find.onkeydown = (e) => { if (e.key === "Enter") { const a = $("a", flist); if (a) { location.hash = a.getAttribute("href"); find.blur(); } } };
 
 const PAGES = { home, events: eventsPage, event: eventPage, members: membersPage, player, diary: diaryPage, leaderboards, clan };
@@ -759,12 +977,16 @@ async function route() {
   shut(); find.value = ""; nav.classList.remove("open"); burger.setAttribute("aria-expanded", false);
   $$("[data-nav]").forEach((n) => n.toggleAttribute("aria-current", n.dataset.nav === ({ event: "events", player: "members" }[a] || a)));
   document.title = (TITLES[a] ? TITLES[a] + ", " : "") + "Sanity";
-  if (route.last !== key) { scrollTo(0, 0); if (!key.startsWith("player") && !key.startsWith("event") || !main.dataset.on) delete main.dataset.on; }
+  // From one member to the next: when you were at the tabs, you stay at the tabs
+  const tb = $(".tabs"), stay = a === "player" && route.last !== key && main.dataset.on?.[0] === "p" && tb && tb.getBoundingClientRect().top < 90;
+  if (route.last !== key) { if (!stay) scrollTo(0, 0); if (!key.startsWith("player") && !key.startsWith("event") || !main.dataset.on) delete main.dataset.on; }
   if (a !== "player" && a !== "event") delete main.dataset.on;
   route.last = key;
   // Names are needed to turn members into links. Without them the pages still work.
   if (!USERS.length) { main.innerHTML = '<div class="wrap body"><p class="load">Loading</p></div>'; const h = location.hash; await users().catch((e) => console.warn(e)); if (location.hash !== h) return; }
-  PAGES[a](...P.slice(1).map((x) => x || undefined)); showTab(); dispatchEvent(new Event("page"));
+  PAGES[a](...P.slice(1).map((x) => x || undefined)); showTab();
+  if (stay && $("#tab")) { $("#tab").style.minHeight = "100vh"; $(".tabs").scrollIntoView(); }
+  dispatchEvent(new Event("page"));
 }
 // The bingo site opens the bingo you looked at last. While one is live, the menu goes to that one.
 eventList().then((l) => { const now = Date.now(), e = l.find((x) => x.start <= now && x.end > now); if (e) $("#nav-bingo").href = bingo("", e.id); }).catch(() => {});
