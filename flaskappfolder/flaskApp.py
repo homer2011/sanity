@@ -3870,6 +3870,97 @@ def get_discord_msgs_between():
             connection.close()
 
 
+# --- PLAYER OF THE MONTH ---
+# What everybody did in a month. The website adds the EHB from WiseOldMan and works out the
+# score (playerOfMonth in website-new/calc.js). Only numbers: never who was in voice with whom.
+CLAN_DROP_WEIGHT = 4  # a drop with another clan member counts this many times a solo drop
+OUTSIDER_NAME = 'NonClannie'  # stands for people outside the clan in the drop log
+_month_activity = {}
+
+
+def _drop_size(value):
+    """Points for the value of a drop, in millions. Steps, so one lucky drop doesn't decide the month."""
+    value = value or 0
+    return 4 if value >= 500 else 3 if value >= 100 else 2 if value >= 25 else 1
+
+
+def _month_drops(rows):
+    """{name: {clanDrops, soloDrops, dropPoints}} from (dropId, value, name) rows, one per person on a drop"""
+    teams, values = {}, {}
+    for drop_id, value, name in rows:
+        if name != OUTSIDER_NAME:
+            teams.setdefault(drop_id, set()).add(name)
+            values[drop_id] = value
+    totals = {}
+    for drop_id, team in teams.items():
+        together = len(team) > 1
+        for name in team:
+            row = totals.setdefault(name, {'clanDrops': 0, 'soloDrops': 0, 'dropPoints': 0})
+            row['clanDrops' if together else 'soloDrops'] += 1
+            row['dropPoints'] += _drop_size(values[drop_id]) * (CLAN_DROP_WEIGHT if together else 1)
+    return totals
+
+
+@app.route('/api/monthactivity', methods=['GET'])
+def get_month_activity():
+    """?month=YYYY-MM. Messages, hours in voice with others and approved drops per active member.
+    "voice" is false when there are no voice totals for that month."""
+    first_day = _parse_day((request.args.get('month') or '') + '-01')
+    if not first_day or not 2000 < first_day.year < 9000:
+        return jsonify({"error": "Use month as YYYY-MM"}), 400
+    next_month = (first_day + timedelta(days=32)).replace(day=1)
+
+    known = _month_activity.get(first_day)
+    if known and time.time() - known[0] < 600:
+        return jsonify(known[1])
+    connection = None
+    try:
+        connection = mysql.connector.connect(**DB_CONFIG)
+        cursor = connection.cursor()
+        cursor.execute("SELECT userId, displayName FROM sanity2.users WHERE isActive = 1 AND displayName <> %s",
+                       (OUTSIDER_NAME,))
+        names = dict(cursor.fetchall())
+        cursor.execute("""
+            SELECT authorID, COUNT(*) FROM sanity2.loggedmsgs
+            WHERE datetimeMSG >= %s AND datetimeMSG < %s GROUP BY authorID
+        """, (first_day, next_month))
+        messages = {names[user_id]: count for user_id, count in cursor.fetchall() if user_id in names}
+        cursor.execute("""
+            SELECT s.Id, s.value, u.displayName
+            FROM sanity2.submissions s
+            JOIN sanity2.submissionstatus st ON st.id = s.status
+            JOIN sanity2.submission_participants sp ON sp.dropId = s.Id
+            JOIN sanity2.users u ON u.userId = sp.userId
+            WHERE st.name = 'Approved' AND s.submittedDate >= %s AND s.submittedDate < %s
+        """, (first_day, next_month))
+        drops = _month_drops(cursor.fetchall())
+        voice = {}
+        try:
+            cursor.execute("""
+                SELECT userId, SUM(socialSeconds) FROM sanity2.userdaily
+                WHERE day >= %s AND day < %s GROUP BY userId
+            """, (first_day, next_month))
+            voice = {names[user_id]: round(float(seconds or 0) / 3600, 1)
+                     for user_id, seconds in cursor.fetchall() if user_id in names}
+        except mysql.connector.Error as err:  # the table is missing, or this user may not read it
+            print(f"No voice totals: {err}")
+        answer = {'month': first_day.strftime('%Y-%m'), 'voice': any(voice.values()), 'members': [
+            dict({'clanDrops': 0, 'soloDrops': 0, 'dropPoints': 0}, **drops.get(name, {}),
+                 displayName=name, messages=messages.get(name, 0), voiceHours=voice.get(name, 0))
+            for name in sorted(names.values()) if name in messages or name in drops or voice.get(name)
+        ]}
+        if len(_month_activity) > 50:
+            _month_activity.clear()
+        _month_activity[first_day] = (time.time(), answer)
+        return jsonify(answer)
+    except mysql.connector.Error as err:
+        print(f"Error fetching the month: {err}")
+        return jsonify({"error": "The month can not be loaded"}), 500
+    finally:
+        if connection and connection.is_connected():
+            connection.close()
+
+
 @app.route('/api/discordmsgssentyearly', methods=['GET'])
 def get_yearly_discord_msgs():
     """

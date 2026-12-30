@@ -187,6 +187,8 @@ WHERE t.n < 90 ORDER BY t.n DESC;
 INSERT INTO loggedmsgs (messageID, authorID, messageChan, guildID, messageContent, datetimeMSG)
 SELECT 1000000 - t.n * 3 - k.d, 9000000000000000001 + (t.n * 5 + k.d) % 12, 9200000000000000101, 9000000000000000100, 'test message', UTC_TIMESTAMP() - INTERVAL t.n * 31 + k.d HOUR
 FROM testdata_n t JOIN (SELECT 0 d UNION ALL SELECT 1 UNION ALL SELECT 2) k;
+INSERT INTO userdaily (`day`, userId, vcSeconds, socialSeconds, messages)
+SELECT CURDATE() - INTERVAL t.n DAY, 9000000000000000001 + t.n * 5 % 12, 9000, 7200, 3 FROM testdata_n t WHERE t.n < 60;
 INSERT INTO vctracker (userId, channelId, status, datetime)
 SELECT 9000000000000000001 + t.n % 12, 9200000000000000102, k.s, NOW() - INTERVAL t.n * 12 + k.h HOUR
 FROM testdata_n t JOIN (SELECT 1 s, 3 h UNION ALL SELECT 9, 1) k WHERE t.n < 120 ORDER BY t.n DESC, k.h DESC;
