@@ -84,6 +84,9 @@ main { min-height: 70vh; } main:focus { outline: none; } .body { padding-block: 
 /* Figures, tabs, filters */
 .figs { display: flex; flex-wrap: wrap; gap: 1rem 2.6rem; } .figs dt { font-weight: 600; } .figs dd { font: 900 2.6rem/1 var(--dis); } .figs.wide { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem 2rem; margin-bottom: 1.4rem; } .figs.wide dt { color: var(--mu); font-weight: 500; }
 .tabs { display: flex; gap: .3rem; margin-bottom: 1.75rem; background: var(--pan); overflow-x: auto; scrollbar-width: none; } .tabs a { padding: .8rem 1.2rem; color: var(--mu); font-weight: 600; white-space: nowrap; } .tabs a:hover { color: var(--tx); text-decoration: none; } .tabs a[aria-current] { color: #04121a; background: var(--ac); }
+/* A tab almost fills the window, also while it loads. Otherwise the page is short for a moment, and the browser scrolls up.
+   230px is what is above and below it when you are at the bottom: the menu, some space and the footer */
+.tabs + #tab { min-height: calc(100vh - 230px); }
 .seg { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 1rem; } .seg button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1rem; background: var(--pan); color: var(--mu); font-weight: 600; } .seg button:hover { color: var(--tx); } .seg button[aria-pressed=true] { color: var(--tx); background: var(--line2); } .seg.small button { min-height: 40px; font-size: .95rem; }
 
 /* Board */
@@ -263,6 +266,7 @@ select, .in { min-height: 44px; padding: 0 .9rem; background: var(--pan2); color
 
 /* Lines over time */
 .chart .line { fill: none; stroke: var(--ac); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; } .chart .wash { fill: var(--ac); opacity: .1; } .chart .mark { stroke: var(--mu); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.chart .pin { stroke: var(--mu); opacity: .55; } .chart .on { stroke: var(--pan); stroke-width: 5; stroke-linejoin: round; paint-order: stroke; }
 .chart .d { fill: var(--fa); stroke: var(--pan); stroke-width: 2; } .chart .d.pb { fill: var(--ac); } .chart .now, .chart .hot { fill: none; stroke: var(--tx); stroke-width: 2; pointer-events: none; }
 .lg { display: inline-block; width: 10px; height: 10px; margin-right: .45rem; border-radius: 50%; background: var(--fa); } .lg.pb { width: 12px; height: 12px; background: var(--ac); }
 

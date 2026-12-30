@@ -173,6 +173,8 @@ Other tables in `sanity2`:
 | `vcTypes` | Name of each `vctracker.status` number, see below | `id`, `action` |
 | `bingoboard`, `personalbests_users`, `new_table` | Leftovers, not used by the code | |
 
+`auditlogs` keeps the rank numbers of that day, and the ranks got other numbers in April 2026 (3 was Advanced, now it is Member). `rankLog()` in `website-new/calc.js` knows which number was which rank.
+
 `vctracker.status`: 1 joins, 9 leaves, 2 and 3 mute on and off, 4 and 5 stream on and off, 6 and 7 video on and off, 8 another channel, 10 and 11 deafened on and off.
 
 In the code but not in the live database: `dairies` (the diary list addresses in `flaskApp.py`) and `sanitybirthdays`. What uses them gives an error.
