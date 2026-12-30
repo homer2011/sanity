@@ -169,7 +169,7 @@ Other tables in `sanity2`:
 | `buddydaily`, `userdaily`, `vcmonthstats` | Daily and monthly totals made from the three above. The API reads `userdaily` for the player of the month. `buddydaily` is **private**: never show who was in voice with whom | see `BuddyTracker.py` |
 | `deathTable` | Deaths in the game | `msgID`, `time`, `rsn` |
 | `sanmaschallenges` | December challenges | see `Discord bot/sanmas_setup.sql` |
-| `runeprofile_copies` | Copies of RuneProfile. Can always be emptied | see `flaskappfolder/runeprofile_schema.sql` |
+| `runeprofile_copies` | Copies of RuneProfile, also the characters of the parade on the front page. `flaskApp.py` renews every member's account at least once a day. Can always be emptied | see `flaskappfolder/runeprofile_schema.sql` |
 | `vcTypes` | Name of each `vctracker.status` number, see below | `id`, `action` |
 | `bingoboard`, `personalbests_users`, `new_table` | Leftovers, not used by the code | |
 

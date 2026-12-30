@@ -50,6 +50,7 @@
 <script src="archive/event-6.js"></script>
 <script src="calc.js"></script>
 <script src="scene.js"></script>
+<script src="parade.js"></script>
 <script src="app.js"></script>
 <script type="module">
 // Draws a member's own character. RuneProfile shares it as a 3D file per player name.
@@ -105,6 +106,17 @@ function prepare(root) {
   });
 }
 
+// The 3D model in a file. Members who have not synced for a while still have the older file format (PLY)
+async function parse(buf) {
+  if (String.fromCharCode(...new Uint8Array(buf, 0, 3)) !== "ply") { const root = (await loader.parseAsync(buf, "")).scene; prepare(root); return root; }
+  const mesh = new THREE.Mesh(new PLYLoader().parse(buf), new THREE.MeshBasicMaterial({ vertexColors: true }));
+  mesh.rotation.x = -Math.PI / 2;
+  const root = new THREE.Group();
+  root.scale.setScalar(1 / 128);
+  root.add(mesh);
+  return root;
+}
+
 async function mount(box) {
   const all = box.dataset.model.split("|"); let name = all[0];
   const note = box.querySelector(".model-note");
@@ -115,18 +127,7 @@ async function mount(box) {
   } catch (e) { /* try the next account */ }
   if (!buf) { note.innerHTML = rpInvite(all); return; }
   if (!box.isConnected) return;
-  // Members who have not synced for a while still have the older file format (PLY)
-  let model;
-  if (String.fromCharCode(...new Uint8Array(buf, 0, 3)) === "ply") {
-    const mesh = new THREE.Mesh(new PLYLoader().parse(buf), new THREE.MeshBasicMaterial({ vertexColors: true }));
-    mesh.rotation.x = -Math.PI / 2;
-    model = new THREE.Group();
-    model.scale.setScalar(1 / 128);
-    model.add(mesh);
-  } else {
-    model = (await loader.parseAsync(buf, "")).scene;
-    prepare(model);
-  }
+  const model = await parse(buf);
 
   const scene = new THREE.Scene();
   const spin = new THREE.Group();
@@ -190,6 +191,10 @@ function sync() {
   document.querySelectorAll("[data-model]:not([data-on])").forEach((box) => {
     box.dataset.on = "1";
     mount(box).catch((e) => { console.error(e); const n = box.querySelector(".model-note"); if (n) n.textContent = "The character could not be drawn."; });
+  });
+  document.querySelectorAll("[data-parade]:not([data-on])").forEach((box) => {
+    box.dataset.on = "1";
+    parade(box, { THREE, parse, still }).then((close) => { if (box.isConnected) open.set(box, close); else close(); }).catch((e) => { console.warn(e); box.outerHTML = PHOTO; });
   });
 }
 addEventListener("page", sync);
