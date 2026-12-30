@@ -88,7 +88,7 @@ function nextBar(el) {
   return fill(el, eventList(), (l) => {
     const now = Date.now(), live = l.find((e) => e.start <= now && e.end > now), e = live || l.filter((x) => x.start > now).at(-1);
     if (!e) return el.remove();
-    el.innerHTML = `<section class="next ${live ? "live-now" : ""}"><div class="wrap next-in">${boss(EVENT_BOSS[e.id] || SPARE[e.id % 6], 160, "")}<div><p>${live ? "Live now, ends in" : "Next event"}</p><h2>${esc(e.name)}</h2><p>${long.format(live ? e.end : e.start)}</p></div>${COUNT}<div class="row">${live ? `<a class="btn" href="${bingo("board", e.id)}">Bingo board</a>` : ""}<a class="btn${live ? " ghost" : ""}" href="#event/${e.id}">${live ? "Event page" : "Details"}</a></div></div></section>`;
+    el.innerHTML = `<section class="next ${live ? "live-now" : ""}"><div class="wrap next-in">${boss(EVENT_BOSS[e.id] || SPARE[e.id % 6], 160, "")}<div><p>${live ? "Live now, ends in" : "Next event"}</p><h2>${esc(e.name)}</h2><p>${long.format(live ? e.end : e.start)}</p></div>${COUNT}<div class="row"><a class="btn" href="${bingo(live ? "board" : "", e.id)}">${live ? "Bingo board" : "Bingo page"}</a><a class="btn ghost" href="#event/${e.id}">${live ? "Event page" : "Details"}</a></div></div></section>`;
     countdown(live ? e.end : e.start);
   }, "");
 }
@@ -106,7 +106,7 @@ const lastPoster = (el, tag) => fill(el, lastEvent(), (E) => {
   colours(E); const [back, front] = scene("night", 5), f = E.fun, tn = Object.fromEntries(E.teams.map((t) => [t.id, t.name]));
   el.innerHTML = `<section class="poster last">${back}${boss(EVENT_BOSS[E.id] || SPARE[E.id % 6], 900)}${front}
     <div class="wrap last-in"><div class="last-t"><p class="lead">Last event</p><${tag} class="huge">${esc(E.name)}</${tag}>
-      <p class="when">${nPlayers(E)} players, ${E.drops.length} drops and ${num(E.totH)} hours of bossing in one weekend</p><div class="row"><a class="btn" href="#event/${E.id}">Replay the event</a><a class="btn ghost" href="#event/${E.id}/fun">Fun stats</a></div></div>${podium(E)}</div></section>
+      <p class="when">${nPlayers(E)} players, ${E.drops.length} drops and ${num(E.totH)} hours of bossing in one weekend</p><div class="row"><a class="btn" href="#event/${E.id}">Replay the event</a><a class="btn ghost" href="${bingo("board", E.id)}">Bingo board</a><a class="btn ghost" href="#event/${E.id}/fun">Fun stats</a></div></div>${podium(E)}</div></section>
   <section class="strip"><div class="wrap"><ul class="facts">
     ${f.val ? `<li>${ico(f.val.icon)}<div><span>Most valuable drop, ${gp(f.val.v * 1e6)}</span><b>${esc(f.val.item)}</b>${names(f.val.who)}</div></li>` : ""}
     ${f.grind ? `<li>${ico(bossIcon(f.grind.m))}<div><span>Longest grind, ${dec(f.grind.h)} hours</span><b>${num(f.grind.kc)} ${esc(bossName(f.grind.m))}</b>${who(f.grind.who)}</div></li>` : ""}
@@ -119,7 +119,7 @@ const lastCard = (el) => fill(el, lastEvent(), (E) => {
   if (!E) return el.remove();
   colours(E); const [back, front] = scene("night", 5, 900, 400);
   el.innerHTML = `<section class="le">${back}${boss(EVENT_BOSS[E.id] || SPARE[E.id % 6], 600)}${front}<div class="le-in"><p class="lead">Last event</p><h2>${esc(E.name)}</h2><p>${nPlayers(E)} players, ${E.drops.length} drops, ${num(E.totH)} hours of bossing</p>
-    <ol>${E.teams.slice(0, 3).map((t, i) => `<li class="p${i + 1}"><b class="pl">${i + 1}</b><span>${esc(t.name)}</span><b>${num(t.pts)}</b></li>`).join("")}</ol><div class="row"><a class="btn" href="#event/${E.id}">Open the event</a><a class="btn ghost" href="#event/${E.id}/fun">Fun stats</a></div></div></section>`;
+    <ol>${E.teams.slice(0, 3).map((t, i) => `<li class="p${i + 1}"><b class="pl">${i + 1}</b><span>${esc(t.name)}</span><b>${num(t.pts)}</b></li>`).join("")}</ol><div class="row"><a class="btn" href="#event/${E.id}">Open the event</a><a class="btn ghost" href="${bingo("board", E.id)}">Bingo board</a><a class="btn ghost fun-l" href="#event/${E.id}/fun">Fun stats</a></div></div></section>`;
 });
 const momCard = (el) => fill(el, api("/miscroles"), (l) => {
   const x = l.find((r) => r.roleName === "motm"), u = x && userOf(x.displayName); if (!x) return el.remove();
@@ -732,5 +732,7 @@ async function route() {
   if (!USERS.length) { main.innerHTML = '<div class="wrap body"><p class="load">Loading</p></div>'; const h = location.hash; await users().catch((e) => console.warn(e)); if (location.hash !== h) return; }
   PAGES[a](...P.slice(1).map((x) => x || undefined)); showTab(); dispatchEvent(new Event("page"));
 }
+// The bingo site opens the bingo you looked at last. While one is live, the menu goes to that one.
+eventList().then((l) => { const now = Date.now(), e = l.find((x) => x.start <= now && x.end > now); if (e) $("#nav-bingo").href = bingo("", e.id); }).catch(() => {});
 addEventListener("hashchange", route);
 route();
