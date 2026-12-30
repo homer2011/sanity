@@ -609,6 +609,7 @@ export default function Teams() {
           teamId={selectedTeamId}
           progress={tileProgress}
           teamDrops={teamDrops}
+          tileItems={tileItems}
           levelState={levelState}
           onClose={closeTile}
         />

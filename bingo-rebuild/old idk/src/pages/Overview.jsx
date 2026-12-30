@@ -859,6 +859,7 @@ export default function Overview() {
               teamId={t.team_id}
               progress={t.progress}
               teamDrops={teamDrops[t.team_id]}
+              tileItems={tileItems}
               levelState={levelState}
               onClose={closeTile}
             />
