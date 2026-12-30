@@ -169,6 +169,7 @@ Other tables in `sanity2`:
 | `buddydaily`, `userdaily`, `vcmonthstats` | Daily and monthly totals made from the three above. The API reads `userdaily` for the player of the month. `buddydaily` is **private**: never show who was in voice with whom | see `BuddyTracker.py` |
 | `deathTable` | Deaths in the game | `msgID`, `time`, `rsn` |
 | `sanmaschallenges` | December challenges | see `Discord bot/sanmas_setup.sql` |
+| `pluginlog` | **Private.** Everything the RuneLite plugin sent, exactly as it came in, also what the bot refused. The bot makes this table itself | `result` (posted, rejected or error), `reason`, `type` (drop or pb), `submissionId` (the drop or PB number), `userId` (who sent it), `messageId`, `data` (JSON) |
 | `runeprofile_copies` | Copies of RuneProfile. Can always be emptied | see `flaskappfolder/runeprofile_schema.sql` |
 | `vcTypes` | Name of each `vctracker.status` number, see below | `id`, `action` |
 | `bingoboard`, `personalbests_users`, `new_table` | Leftovers, not used by the code | |

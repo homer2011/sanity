@@ -351,6 +351,21 @@ CREATE TABLE `pets` (
   UNIQUE KEY `name` (`name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE `pluginlog` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `receivedAt` datetime NOT NULL,
+  `result` varchar(10) NOT NULL,
+  `reason` varchar(500) DEFAULT NULL,
+  `type` varchar(10) DEFAULT NULL,
+  `submissionId` int(11) DEFAULT NULL,
+  `userId` bigint(20) DEFAULT NULL,
+  `messageId` bigint(20) NOT NULL,
+  `data` text,
+  PRIMARY KEY (`id`),
+  KEY `pluginlog_date` (`receivedAt`),
+  KEY `pluginlog_submission` (`type`,`submissionId`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE `pointtracker` (
   `Id` int(11) NOT NULL AUTO_INCREMENT,
   `userId` bigint(20) NOT NULL,

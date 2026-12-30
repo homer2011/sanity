@@ -4,6 +4,8 @@ The plugin posts through a Discord webhook: a readable line, a screenshot and sa
 Only the JSON is trusted for data, and only after the checks below. Anyone with the webhook link could
 post one, so the person it names still has to press "Looks good", exactly as after /submit and
 /pbsubmission. From that button on, the existing code in dropSubmit.py and pbSubmit.py takes over.
+
+Everything that comes in is kept as it was sent in sanity2.pluginlog, also what was refused.
 """
 import datetime
 import difflib
@@ -12,6 +14,7 @@ import re
 from io import BytesIO
 
 import discord
+import mysql.connector
 from discord.ext import commands
 
 from . import dropSubmit, pbSubmit
@@ -38,6 +41,41 @@ STATUS_DELETED = 5
 
 class Rejected(Exception):
     """The submission can't be used. The text is shown to the user."""
+
+
+def ensureLogTable():
+    mycursor.execute(
+        "CREATE TABLE IF NOT EXISTS sanity2.pluginlog ("
+        " id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,"
+        " receivedAt DATETIME NOT NULL,"
+        " result VARCHAR(10) NOT NULL,"  # posted, rejected or error
+        " reason VARCHAR(500) NULL,"
+        " type VARCHAR(10) NULL,"  # drop or pb
+        " submissionId INT NULL,"  # the number in submissions or personalbests
+        " userId BIGINT NULL,"
+        " messageId BIGINT NOT NULL,"  # the plugin's post, which stays in Discord unless the result is posted
+        " data TEXT NULL,"
+        " KEY pluginlog_date (receivedAt),"
+        " KEY pluginlog_submission (type, submissionId)"
+        ") DEFAULT CHARSET=utf8mb4"
+    )
+    db.commit()
+
+
+def logPost(message, raw, result, reason=None, submissionType=None, submissionId=None, userId=None):
+    """Keeps the data exactly as the plugin sent it. False if that failed, which never stops a submission."""
+    try:
+        mycursor.execute(
+            "insert into sanity2.pluginlog (receivedAt, result, reason, type, submissionId, userId, messageId, data) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s)",
+            (datetime.datetime.now(), result, reason and reason[:500], submissionType, submissionId, userId, message.id,
+             None if raw is None else raw.decode("utf-8", "replace"))
+        )
+        db.commit()
+        return True
+    except Exception as error:
+        print(f"could not log plugin post {message.id}: {error}")
+        return False
 
 
 def rsnKey(rsn):
@@ -175,13 +213,18 @@ class PluginSubmit(commands.Cog):
         if dataFile is None:
             return
         screenshot = next((a for a in message.attachments if str(a.content_type).startswith("image")), None)
+        raw = None
+        data = {}
         channel = None
         submitter = None
 
         try:
-            if dataFile.size > MAX_DATA_BYTES or screenshot is None:
+            if dataFile.size > MAX_DATA_BYTES:
+                raise Rejected(f"The plugin sent too much data ({dataFile.size} bytes).")
+            raw = await dataFile.read()
+            if screenshot is None:
                 raise Rejected("The screenshot is missing.")
-            data = readData(await dataFile.read())
+            data = readData(raw)
             channel = await self.getTargetChannel(data["type"])
             members = getMembersByRsn()
             submitter = members.get(rsnKey(data["submitter"]))
@@ -190,10 +233,15 @@ class PluginSubmit(commands.Cog):
             author = await self.getAuthor(channel.guild, submitter[0])
 
             if data["type"] == "drop":
-                await self.postDrop(channel, data, members, author, screenshot)
+                submissionId = await self.postDrop(channel, data, members, author, screenshot)
             else:
-                await self.postPb(channel, data, members, author, screenshot)
-        except Rejected as problem:
+                submissionId = await self.postPb(channel, data, members, author, screenshot)
+        except Exception as problem:
+            rejected = isinstance(problem, Rejected)
+            logPost(message, raw, "rejected" if rejected else "error", str(problem) if rejected else repr(problem),
+                    data.get("type"), userId=submitter and submitter[0])
+            if not rejected:
+                raise
             await message.reply(f"❌ {problem}")
             # The player may not be able to see the webhook's channel
             if channel and channel.id != message.channel.id:
@@ -201,7 +249,9 @@ class PluginSubmit(commands.Cog):
                 await channel.send(f"❌ {who}Your RuneLite submission was not posted. {problem}")
             return
 
-        # The bot's own message has everything, so the plugin's post only clutters the channel
+        # The bot's own message and the log have everything, so the plugin's post only clutters the channel
+        if not logPost(message, raw, "posted", None, data["type"], submissionId, submitter[0]):
+            return
         try:
             await message.delete()
         except discord.HTTPException as error:
@@ -290,6 +340,7 @@ class PluginSubmit(commands.Cog):
             db.commit()
         self.recentDrops.append((gameName.lower(), frozenset(matched), data["happenedAt"], dbId, sent.jump_url,
                                  data["bingo"]))
+        return dbId
 
     def rejectSameDrop(self, itemName, matched, happenedAt, bingo):
         now = datetime.datetime.now().timestamp()
@@ -329,6 +380,7 @@ class PluginSubmit(commands.Cog):
                               ("Extra note", data["note"]))
         await self.post(channel, f"{author.mention} check this and press the green button.", embed, screenshot,
                         pbSubmit.submissionButtons(author))
+        return submissionId
 
     async def post(self, channel, text, embed, screenshot, view):
         embed.set_author(name=PLUGIN_LABEL)  # tells the reviewers where it came from
@@ -337,4 +389,8 @@ class PluginSubmit(commands.Cog):
 
 
 def setup(bot):
+    try:
+        ensureLogTable()
+    except mysql.connector.Error as error:  # submissions work without the log too
+        print(f"could not make sanity2.pluginlog: {error}")
     bot.add_cog(PluginSubmit(bot))
