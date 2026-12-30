@@ -12,6 +12,15 @@ const ago = (t) => { const h = (Date.now() - t) / 36e5; return h < 1 ? "just now
 const cap1 = (s) => s && s[0].toUpperCase() + s.slice(1);
 const plural = (n, w) => `${num(n)} ${w}${n === 1 ? "" : "s"}`;
 const link = (n) => "#player/" + enc(nameOf(n));
+// A name that is too long for its place gets smaller until it fits on one line
+const fit = () => $$(".fit").forEach((e) => {
+  const c = getComputedStyle(e), r = document.createRange(); r.selectNodeContents(e); e.style.fontSize = "";
+  for (let i = 0; i < 5; i++) {
+    const room = e.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), w = r.getBoundingClientRect().width;
+    if (w <= room + 1) break;
+    e.style.fontSize = Math.floor(parseFloat(c.fontSize) * room / w) + "px";
+  }
+});
 const who = (n) => userOf(n) ? `<a class="who" href="${link(n)}">${esc(nameOf(n))}</a>` : `<span class="who">${esc(n)}</span>`;
 const names = (l) => l.length < 3 ? l.map(who).join(" and ") : l.slice(0, -1).map(who).join(", ") + " and " + who(l.at(-1));
 const ico = (id, alt = "") => id ? `<img class="ico" src="https://static.runelite.net/cache/item/icon/${+id}.png" alt="${esc(alt)}" width="36" height="32" loading="lazy">` : `<span class="ico none" aria-hidden="true"></span>`;
@@ -149,7 +158,7 @@ const lastCard = (el) => fill(el, lastEvent(), (E) => {
 });
 const momCard = (el) => fill(el, api("/miscroles"), (l) => {
   const x = l.find((r) => r.roleName === "motm"), u = x && userOf(x.displayName); if (!x) return el.remove();
-  el.innerHTML = `<section class="mom"><p>Member of the month</p>${ava(x.displayName)}<h2>${who(x.displayName)}${flag(u)}</h2>${u ? `<p class="mom-r">${rankIcon(u.rank_name)}${esc(cap(u.rank_name))}, ${num(+u.points || 0)} points</p>` : ""}</section>`; avatars();
+  el.innerHTML = `<section class="mom"><p>Member of the month</p>${ava(x.displayName)}<h2 class="fit">${who(x.displayName)}${flag(u)}</h2>${u ? `<p class="mom-r">${rankIcon(u.rank_name)}${esc(cap(u.rank_name))}, ${num(+u.points || 0)} points</p>` : ""}</section>`; avatars();
 });
 const ACT = {
   drop: (a) => [`received <b>${esc(a.what)}</b>`, gp(a.v)],
@@ -195,7 +204,7 @@ function home() {
   fill($("#potm"), playerOfMonth(y, m), ({ voice, list: [p] }, el) => {
     if (!p) return el.remove();
     const [gb, gf] = scene("dawn", 3, 1600, 560, 0.2);
-    el.innerHTML = `<section class="potm">${gb}${gf}<div class="wrap potm-in"><div class="potm-txt"><p class="lead how">Player of the month <button aria-label="How is this counted?" aria-describedby="potm-how">?</button><span class="rp-box" id="potm-how" role="tooltip"><b>Up to 100 points, half Discord and half in the game</b><span>${voice ? "Messages 25, time in voice with others 25" : "Messages 50"}, drops and diaries 35, EHB 15.</span><span>A drop or diary with clan members counts four times as much as a solo one, and at least one is needed.</span><span>Every part is compared with the best member of the month.</span></span></p><h2 class="huge">${who(p.name)}</h2><p class="big">${num(Math.round(p.score))}<span>of 100 points in ${mn}</span></p><div id="facts"></div></div>
+    el.innerHTML = `<section class="potm">${gb}${gf}<div class="wrap potm-in"><div class="potm-txt"><p class="lead how">Player of the month <button aria-label="How is this counted?" aria-describedby="potm-how">?</button><span class="rp-box" id="potm-how" role="tooltip"><b>Up to 100 points, half Discord and half in the game</b><span>${voice ? "Messages 25, time in voice with others 25" : "Messages 50"}, drops and diaries 35, EHB 15.</span><span>A drop or diary with clan members counts four times as much as a solo one, and at least one is needed.</span><span>Every part is compared with the best member of the month.</span></span></p><h2 class="huge fit">${who(p.name)}</h2><p class="big">${num(Math.round(p.score))}<span>of 100 points in ${mn}</span></p><div id="facts"></div></div>
       <div class="model" data-model="${esc((userOf(p.name)?.rsns || [p.name]).join("|"))}"><p class="model-note">Loading character</p><button class="model-pause" hidden></button></div>
       <ul class="mini">${[["messages", p.messages, "messages"], voice && ["voiceHours", Math.round(p.voiceHours), "hours in voice with others"], ["dropPoints", p.clanDrops, "drops and diaries with clan members"], ["ehb", Math.round(p.ehb), "EHB"]].filter(Boolean).map(([k, v, t]) => `<li><b>${num(v)}</b><span>${t}</span><span class="track thin"><i style="width:${p.share[k] * 100}%"></i></span></li>`).join("")}</ul></div></section>`;
     facts($("#facts"), p, y, m);
@@ -419,6 +428,8 @@ const bossRows = async (u) => {
 };
 const mineOf = (u) => drops().then((l) => memberDrops(l, u.displayName));
 const RAIDS = /chambers|theatre|tombs|fractured/;
+// A tier counts when it is claimed, so somebody can have points and no tier yet
+const diaryLine = (u) => u.flavourText || +u.diaryPoints ? `${esc(u.flavourText || "None claimed yet")}, <span class="nw">${plural(+u.diaryPoints || 0, "point")}</span>` : "Not started";
 function player(n, tab = "overview", ...rest) {
   const u = userOf(n);
   if (!u) { main.innerHTML = head("Member not found", `Nobody in the clan is called ${esc(n)}. They may have left or changed their name.`) + '<div class="wrap body"><a class="btn" href="#members">All members</a></div>'; return; }
@@ -429,9 +440,9 @@ function player(n, tab = "overview", ...rest) {
   main.innerHTML = `
   <section class="poster prof">${back}<span id="bd"></span>${front}
     <div class="wrap prof-in">
-      <div class="prof-t"><h1 class="huge">${esc(u.displayName)}</h1><p class="rk">${flag(u)}${rankIcon(u.rank_name).replace("rk-i", "rk-i big-i")}${esc(cap(u.rank_name))}<span>${num(+u.points || 0)} points</span></p>
+      <div class="prof-t"><h1 class="huge fit">${esc(u.displayName)}</h1><p class="rk">${flag(u)}${rankIcon(u.rank_name).replace("rk-i", "rk-i big-i")}${esc(cap(u.rank_name))}<span>${num(+u.points || 0)} points</span></p>
         <div class="roles" id="roles"></div><div id="goal"></div>
-        <dl class="kv"><div><dt>Account${u.rsns.length > 1 ? "s" : ""}</dt><dd>${u.rsns.map((n) => `<span class="nw" data-rsn="${esc(n)}">${esc(n)}</span>`).join(", ") || "Unknown"}</dd></div><div><dt>Joined</dt><dd>${date(Date.parse(u.joinDate))}</dd></div><div><dt>Total level</dt><dd id="lvl">-</dd></div><div><dt>Combat achievements</dt><dd id="ca">-</dd></div><div><dt>Clan diary</dt><dd>${+u.diaryPoints ? `${esc(u.flavourText || "")}, ${u.diaryPoints} points` : "Not started"}</dd></div></dl>
+        <dl class="kv"><div><dt>Account${u.rsns.length > 1 ? "s" : ""}</dt><dd>${u.rsns.map((n) => `<span class="nw" data-rsn="${esc(n)}">${esc(n)}</span>`).join(", ") || "Unknown"}</dd></div><div><dt>Joined</dt><dd>${date(Date.parse(u.joinDate))}</dd></div><div><dt>Total level</dt><dd id="lvl">-</dd></div><div><dt>Combat achievements</dt><dd id="ca">-</dd></div><div><dt>Clan diary</dt><dd>${diaryLine(u)}</dd></div></dl>
         <div class="row" id="ext"></div></div>
       <div class="model" ${u.rsns.length ? `data-model="${esc(u.rsns.join("|"))}"` : ""}><p class="model-note">Loading character</p><button class="model-pause" hidden></button></div>
     </div>
@@ -1012,5 +1023,6 @@ async function route() {
 }
 // The bingo site opens the bingo you looked at last. While one is live, the menu goes to that one.
 eventList().then((l) => { const now = Date.now(), e = l.find((x) => x.start <= now && x.end > now); if (e) $("#nav-bingo").href = bingo("", e.id); }).catch(() => {});
+["page", "resize"].forEach((x) => addEventListener(x, fit)); document.fonts.addEventListener("loadingdone", fit);
 addEventListener("hashchange", route);
 route();
