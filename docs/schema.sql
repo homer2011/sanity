@@ -751,6 +751,12 @@ CREATE TABLE `bingo_signups` (
   KEY `idx_signup_event` (`event_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE `bingo_team_icons` (
+  `team_id` int(11) NOT NULL,
+  `icon` text NOT NULL,
+  PRIMARY KEY (`team_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=latin1;
+
 CREATE TABLE `bingo_team_members` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `team_id` int(11) NOT NULL,

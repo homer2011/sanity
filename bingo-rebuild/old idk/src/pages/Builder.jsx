@@ -19,6 +19,7 @@ import {
   getBossNames,
   getRsnKc,
   getRules,
+  getTeamIcons,
   getTeams,
   getTeamMembers,
   getUsersList,
@@ -51,7 +52,9 @@ import {
 import { Loading, ErrorBox } from '../components/Status.jsx'
 import RulesText from '../components/RulesText.jsx'
 import ItemPicker from '../components/ItemPicker.jsx'
+import TeamIcon from '../components/TeamIconPicker.jsx'
 import { buildItemPointsMap, buildNameToTeam, findUnlinked, formatDate } from '../lib/bingo.js'
+import { teamColour } from '../lib/teamIcons.js'
 import { bossKey, bossName as oneName, namesToText, setBossNames, textToNames, uniqueBosses } from '../lib/bossNames.js'
 import {
   MAX_LEVELS,
@@ -1059,6 +1062,7 @@ function TeamsTab({ selectedEventId }) {
   const [teams, setTeams] = useState([])
   const [members, setMembers] = useState([])
   const [users, setUsers] = useState([])
+  const [icons, setIcons] = useState(null) // null = could not be loaded
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
@@ -1071,11 +1075,13 @@ function TeamsTab({ selectedEventId }) {
   async function load() {
     setLoading(true)
     try {
-      const [t, m, u] = await Promise.all([
+      const [t, m, u, i] = await Promise.all([
         getTeams(selectedEventId),
         getTeamMembers(selectedEventId),
         getUsersList(),
+        getTeamIcons(selectedEventId).catch(() => null),
       ])
+      setIcons(i)
       setTeams(t)
       setMembers(m)
       setUsers(u)
@@ -1107,6 +1113,8 @@ function TeamsTab({ selectedEventId }) {
     users.forEach((u) => (m[u.displayName] = u.userId))
     return m
   }, [users])
+
+  const teamIds = teams.map((t) => t.id).sort((a, b) => a - b) // decides the colour of the flags
 
   if (loading) return <Loading />
 
@@ -1261,6 +1269,19 @@ function TeamsTab({ selectedEventId }) {
                 />
               </label>
             </div>
+
+            {icons && (
+              <TeamIcon
+                team={team}
+                colour={teamColour(teamIds.indexOf(team.id))}
+                icon={icons[team.id]}
+                onSaved={(icon) => {
+                  setIcons({ ...icons, [team.id]: icon })
+                  setErr('')
+                  setMsg(`Chat icon of ${team.name} saved`)
+                }}
+              />
+            )}
 
             <div className="flex gap-3 flex-wrap text-sm">
               <span className="text-slate-400">Capt: {team.captain_name ?? '—'}</span>

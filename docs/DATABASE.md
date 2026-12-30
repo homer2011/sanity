@@ -169,7 +169,7 @@ Other tables in `sanity2`:
 | `buddydaily`, `userdaily`, `vcmonthstats` | Daily and monthly totals made from the three above. The API reads `userdaily` for the player of the month. `buddydaily` is **private**: never show who was in voice with whom | see `BuddyTracker.py` |
 | `deathTable` | Deaths in the game | `msgID`, `time`, `rsn` |
 | `sanmaschallenges` | December challenges | see `Discord bot/sanmas_setup.sql` |
-| `pluginlog` | **Private.** Everything the RuneLite plugin sent, exactly as it came in, also what the bot refused. The bot makes this table itself | `result` (posted, rejected or error), `reason`, `type` (drop or pb), `submissionId` (the drop or PB number), `userId` (who sent it), `messageId`, `data` (JSON) |
+| `pluginlog` | **Private.** Everything the RuneLite plugin sent, exactly as it came in, also what the bot refused. For drops that includes who else was there and the kill count. The bot makes this table itself | `result` (posted, rejected or error), `reason`, `type` (drop or pb), `submissionId` (the drop or PB number), `userId` (who sent it), `messageId`, `data` (JSON) |
 | `runeprofile_copies` | Copies of RuneProfile. Can always be emptied | see `flaskappfolder/runeprofile_schema.sql` |
 | `vcTypes` | Name of each `vctracker.status` number, see below | `id`, `action` |
 | `bingoboard`, `personalbests_users`, `new_table` | Leftovers, not used by the code | |
@@ -196,6 +196,7 @@ erDiagram
     bingo_tiles ||--o{ bingo_tile_items : "tileId"
     bingo_tiles ||--o{ bingo_drop_assignments : "tile_id"
     bingo_teams ||--o{ bingo_team_members : "team_id"
+    bingo_teams ||--o| bingo_team_icons : "team_id"
 
     bingo_events {
         int id PK
@@ -235,6 +236,10 @@ erDiagram
         bigint captain_userid "sanity2.users"
         bigint cocaptain_userid "sanity2.users"
         varchar image_url
+    }
+    bingo_team_icons {
+        int team_id PK
+        text icon "PNG of at most 19 by 13 pixels, as base64"
     }
     bingo_team_members {
         int team_id FK
@@ -292,6 +297,7 @@ erDiagram
 - `bingo_boss_items` is the standard list of items and points. Every bingo gets its own copy in `bingo_event_items`, so old results do not change when the standard list does.
 - Tables without a link to an event: `bingo_bossImages` (picture per tile name), `bingo_boss_mapping` (WiseOldMan name to our boss name), `bingo_boss_names` (other names of a boss, or with `is_group` = 1 the bosses in a group such as Dagannoth Kings; the API makes and fills it the first time), `clog_item_aliases`, `clog_seeded_items` and `clog_rsn_kc` (collection log), `checklists`, `bingo_wom_sync_log`.
 - A team name (`bingo_teams.name`) can be used only once, also between events.
+- `bingo_team_icons`: the tiny picture the RuneLite plugin shows next to a player's rank, chosen in the Builder. Teams without a row get a flag. The API makes this table itself. `bingo_teams.image_url` is the big logo on the website.
 - `bingo_item_values` and `bingo_tile_completion` are only used by older API addresses.
 - `bingo_level_overrides`: drops an admin lets count on a Levels board although the level was still locked.
 
