@@ -10,6 +10,7 @@ import Teams from './pages/Teams.jsx'
 import Player from './pages/Player.jsx'
 import Draft from './pages/Draft.jsx'
 import Info from './pages/Info.jsx'
+import Rules from './pages/Rules.jsx'
 import Builder from './pages/Builder.jsx'
 
 export default function App() {
@@ -27,6 +28,7 @@ export default function App() {
           <Route path="/player/:playerName" element={<Player />} />
           <Route path="/draft" element={<Draft />} />
           <Route path="/info" element={<Info />} />
+          <Route path="/rules" element={<Rules />} />
           <Route path="/builder" element={<Builder />} />
         </Route>
       </Routes>

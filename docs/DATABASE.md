@@ -188,6 +188,7 @@ erDiagram
     bingo_events ||--o{ bingo_signups : "event_id"
     bingo_events ||--o{ bingo_kc_snapshots : "event_id"
     bingo_events ||--o| bingo_drafts : "event_id"
+    bingo_events ||--o{ bingo_rules : "event_id"
     bingo_boards ||--o{ bingo_tiles : "board_id"
     bingo_tiles ||--o{ bingo_tile_items : "tileId"
     bingo_tiles ||--o{ bingo_drop_assignments : "tile_id"
@@ -269,6 +270,12 @@ erDiagram
     bingo_drafts {
         int event_id PK
         tinyint is_public
+    }
+    bingo_rules {
+        int id PK
+        int event_id FK
+        mediumtext rules "every save is a new row, the newest counts"
+        datetime saved_at "UTC"
     }
     bingo_kc_snapshots {
         int id PK

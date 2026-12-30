@@ -157,7 +157,7 @@ select, .in { min-height: 44px; padding: 0 .9rem; background: var(--pan2); color
 @media (max-width: 1080px) {
   .top-in { gap: 1rem; } #nav { gap: 0; } #nav > a, .sub > button { padding: .6rem; } .find { flex: 0 1 170px; min-width: 0; } .find input { width: 100%; }
   .cols, .board-l { grid-template-columns: minmax(0, 1fr); gap: 2.25rem; } .last-in { grid-template-columns: 1fr minmax(0, 440px); gap: 1.5rem; } .facts { grid-template-columns: 1fr; gap: 1rem; } .poster.last { min-height: 720px; } .poster.last > .boss { width: 62%; height: 58%; bottom: 40%; } .fun { grid-template-columns: repeat(2, 1fr); } .poster { min-height: 560px; }
-  .next-in { grid-template-columns: 64px minmax(0, 1fr) auto auto; } .next .btn.ghost { display: none; } .cols2 { grid-template-columns: minmax(0, 1fr); gap: 2rem; } .log { grid-template-columns: 220px minmax(0, 1fr); }
+  .next-in { grid-template-columns: 64px minmax(0, 1fr) auto auto; } .next .btn.ghost:not(.rules) { display: none; } .cols2 { grid-template-columns: minmax(0, 1fr); gap: 2rem; } .log { grid-template-columns: 220px minmax(0, 1fr); }
   .potm-in { grid-template-columns: 1fr minmax(260px, 340px); } .mini { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; padding-bottom: 2.5rem; } .prof-in { grid-template-columns: minmax(0, 1fr) 340px; } .poster.prof > .boss { opacity: .55; right: -4%; }
 }
 @media (max-width: 900px) { .le .fun-l { display: none; } }

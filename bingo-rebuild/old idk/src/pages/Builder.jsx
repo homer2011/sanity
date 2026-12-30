@@ -18,6 +18,7 @@ import {
   getBossMapping,
   getBossNames,
   getRsnKc,
+  getRules,
   getTeams,
   getTeamMembers,
   getUsersList,
@@ -44,9 +45,11 @@ import {
   syncDropNames,
   saveBossMapping,
   saveBossNames,
+  saveRules,
   removeBingoFlag,
 } from '../api.js'
 import { Loading, ErrorBox } from '../components/Status.jsx'
+import RulesText from '../components/RulesText.jsx'
 import ItemPicker from '../components/ItemPicker.jsx'
 import { buildItemPointsMap, buildNameToTeam, findUnlinked, formatDate } from '../lib/bingo.js'
 import { bossKey, bossName as oneName, namesToText, setBossNames, textToNames, uniqueBosses } from '../lib/bossNames.js'
@@ -184,6 +187,7 @@ export default function Builder() {
           ['teams', 'Teams'],
           ['items', 'Items & EHB'],
           ['drops', 'Drop Bingo'],
+          ['rules', 'Rules'],
           ['wom', 'WOM'],
         ].map(([key, label]) => (
           <button
@@ -204,6 +208,7 @@ export default function Builder() {
       {tab === 'teams' && <TeamsTab selectedEventId={selectedEventId} />}
       {tab === 'items' && <ItemsTab selectedEventId={selectedEventId} />}
       {tab === 'drops' && <DropsTab selectedEventId={selectedEventId} />}
+      {tab === 'rules' && <RulesTab key={selectedEventId} selectedEventId={selectedEventId} events={events} />}
       {tab === 'wom' && <WomTab selectedEventId={selectedEventId} />}
     </div>
   )
@@ -1336,6 +1341,180 @@ function AddMember({ users, onAdd }) {
       >
         + Add
       </button>
+    </div>
+  )
+}
+
+// ---------- RULES TAB ----------
+// Text that isn't saved yet stays in this browser, so changing tab or bingo loses nothing.
+const RULES_HELP = [
+  ['# Rules', 'a heading'],
+  ['## Alts', 'a smaller heading'],
+  ['- A rule', 'a point in a list'],
+  ['  - More about it', 'a point below it: two spaces first'],
+  ['1. First', 'a numbered point'],
+  ['**important**', 'bold'],
+  ['[text](https://...)', 'a link'],
+  ['![text](https://...)', 'a picture, on a line of its own'],
+]
+
+function RulesTab({ selectedEventId, events }) {
+  const key = `bingo_rules_draft_${selectedEventId}`
+  const [saved, setSaved] = useState(null) // what the server has: { id, rules, saved_at }
+  const [text, setText] = useState('')
+  const [base, setBase] = useState(null) // the version the text was made from
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const [err, setErr] = useState('')
+  const changed = saved != null && text !== saved.rules
+
+  function forget() {
+    try {
+      localStorage.removeItem(key)
+    } catch {
+      /* no storage, nothing to forget */
+    }
+  }
+
+  function edit(value) {
+    setText(value)
+    setMsg('')
+    try {
+      if (value === saved.rules) localStorage.removeItem(key)
+      else localStorage.setItem(key, JSON.stringify({ base, text: value }))
+    } catch {
+      /* no storage: the text is only kept while this page is open */
+    }
+  }
+
+  useEffect(() => {
+    let active = true
+    if (!selectedEventId) return undefined
+    getRules(selectedEventId)
+      .then((r) => {
+        if (!active) return
+        let draft = null
+        try {
+          draft = JSON.parse(localStorage.getItem(key))
+        } catch {
+          /* no draft */
+        }
+        const use = typeof draft?.text === 'string' && draft.text !== r.rules
+        setSaved(r)
+        setText(use ? draft.text : r.rules)
+        setBase(use ? draft.base : r.id)
+        if (use && draft.base !== r.id) {
+          setErr('Your changes from last time are back, but somebody else saved these rules since. Copy your text, choose Discard changes and put your changes in again.')
+        } else if (use) setMsg('Your changes from last time are back. They are not saved yet.')
+      })
+      .catch((e) => active && setErr(`Could not load the rules: ${e.message || e}`))
+    return () => {
+      active = false
+    }
+  }, [selectedEventId, key])
+
+  async function save() {
+    setMsg('')
+    setErr('')
+    setBusy(true)
+    try {
+      const r = await saveRules({ event_id: selectedEventId, rules: text, last_id: base })
+      setSaved(r)
+      setText(r.rules)
+      setBase(r.id)
+      forget()
+      setMsg('Rules saved')
+    } catch (e) {
+      setErr(e.message || String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function copyFrom(id) {
+    if (!id || (text.trim() && !window.confirm('Replace the text in the box with the rules of that bingo?'))) return
+    setMsg('')
+    setErr('')
+    try {
+      const r = await getRules(id)
+      if (!r.rules) setErr('That bingo has no rules.')
+      else {
+        edit(r.rules)
+        setMsg('Copied. Check the dates, then save.')
+      }
+    } catch (e) {
+      setErr(e.message || String(e))
+    }
+  }
+
+  function discard() {
+    if (!window.confirm('Throw away your changes and go back to the saved rules?')) return
+    forget()
+    setText(saved.rules)
+    setBase(saved.id)
+    setMsg('')
+    setErr('')
+  }
+
+  if (!saved && !err) return <Loading />
+  return (
+    <div className="space-y-4">
+      <Banner type="error" text={err} />
+      <Banner type="success" text={msg} />
+      <div className="flex flex-wrap items-center gap-3">
+        <button onClick={save} disabled={!changed || busy} className="px-4 py-2 sn-btn sn-btn-emerald text-sm disabled:opacity-50">
+          {busy ? 'Saving...' : 'Save Rules'}
+        </button>
+        {changed && (
+          <button onClick={discard} disabled={busy} className="px-4 py-2 sn-btn text-sm">
+            Discard changes
+          </button>
+        )}
+        <select
+          value=""
+          onChange={(e) => copyFrom(Number(e.target.value))}
+          disabled={!saved || busy}
+          className="sn-select"
+          aria-label="Copy the rules of another bingo"
+        >
+          <option value="">Copy from another bingo...</option>
+          {events
+            .filter((e) => e.id !== selectedEventId)
+            .map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.name}
+              </option>
+            ))}
+        </select>
+        <Link to="/rules" className="text-sn-cyan hover:underline">
+          Open the rules page
+        </Link>
+        {changed && <span className="text-sm text-amber-400">Not saved yet</span>}
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div>
+          <textarea
+            value={text}
+            onChange={(e) => edit(e.target.value)}
+            disabled={!saved || busy}
+            maxLength={50000}
+            aria-label="Rules"
+            placeholder={'# Objective\nCollect as many tiles as possible with your team.\n\n# Rules\n- First rule'}
+            className="w-full h-[70vh] p-3 text-sm resize-y sn-field text-white"
+          />
+          <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs text-slate-400">
+            {RULES_HELP.map(([mark, what]) => (
+              <div key={mark} className="contents">
+                <dt className="font-mono text-slate-300 whitespace-pre">{mark}</dt>
+                <dd>{what}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <div className="sn-card p-5 lg:max-h-[70vh] overflow-y-auto">
+          {text.trim() ? <RulesText text={text} /> : <p className="text-slate-400">What you type appears here.</p>}
+        </div>
+      </div>
     </div>
   )
 }

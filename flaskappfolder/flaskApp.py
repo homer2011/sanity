@@ -7462,6 +7462,91 @@ def save_boss_names():
             connection.close()
 
 
+# --- RULES ---
+# Every save is a new row, so an older version is never lost. The newest one is shown.
+MAX_RULES_LENGTH = 50000
+
+
+def _latest_rules(cursor, event_id):
+    """The newest rules of a bingo. Needs a dictionary cursor."""
+    cursor.execute("SHOW TABLES LIKE 'bingo_rules'")
+    if cursor.fetchall():
+        cursor.execute("SELECT id, rules, saved_at FROM bingo_rules WHERE event_id = %s ORDER BY id DESC LIMIT 1",
+                       (event_id,))
+        row = cursor.fetchone()
+        if row:
+            return row
+    return {'id': None, 'rules': '', 'saved_at': None}
+
+
+@app.route('/api/bingo/rules', methods=['GET'])
+def get_rules():
+    event_id = request.args.get('event_id', type=int)
+    if not event_id:
+        return jsonify({"error": "event_id required"}), 400
+    connection = None
+    try:
+        connection = mysql.connector.connect(**BINGO_DB_CONFIG)
+        cursor = connection.cursor(dictionary=True)
+        return jsonify(_latest_rules(cursor, event_id))
+    except mysql.connector.Error as err:
+        print(f"Error fetching the rules: {err}")
+        return jsonify({"error": "Could not load the rules"}), 500
+    finally:
+        if connection and connection.is_connected():
+            cursor.close()
+            connection.close()
+
+
+@app.route('/api/bingo/save_rules', methods=['POST'])
+@bingo_admin_required
+def save_rules():
+    """Body: {event_id, rules, last_id}. last_id is the version that was open in the editor, so
+    two admins can't overwrite each other's changes without noticing."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get('rules'), str) or not isinstance(data.get('event_id'), int):
+        return jsonify({"error": "event_id and rules required"}), 400
+    event_id, rules = data['event_id'], data['rules'].replace('\r\n', '\n').strip()
+    if len(rules) > MAX_RULES_LENGTH:
+        return jsonify({"error": f"The rules are too long: {len(rules)} characters, the most is {MAX_RULES_LENGTH}."}), 400
+
+    connection = None
+    try:
+        connection = mysql.connector.connect(**BINGO_DB_CONFIG)
+        cursor = connection.cursor(dictionary=True)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS bingo_rules (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                event_id INT NOT NULL,
+                rules MEDIUMTEXT NOT NULL,
+                saved_at DATETIME NOT NULL,
+                INDEX idx_rules_event (event_id)
+            ) DEFAULT CHARSET=utf8mb4
+        """)
+        # Locks the bingo, so saves of the same rules wait for each other
+        cursor.execute("SELECT id FROM bingo_events WHERE id = %s FOR UPDATE", (event_id,))
+        if not cursor.fetchall():
+            return jsonify({"error": "This bingo doesn't exist"}), 404
+        latest = _latest_rules(cursor, event_id)
+        if latest['id'] != data.get('last_id'):
+            return jsonify({"error": "Somebody else changed these rules while you were editing. Copy your text, "
+                                     "load the page again and put your changes in."}), 409
+        if rules != latest['rules']:
+            cursor.execute("INSERT INTO bingo_rules (event_id, rules, saved_at) VALUES (%s, %s, UTC_TIMESTAMP())",
+                           (event_id, rules))
+        connection.commit()
+        return jsonify(_latest_rules(cursor, event_id))
+    except mysql.connector.Error as err:
+        if connection and connection.is_connected():
+            connection.rollback()
+        print(f"Error saving the rules: {err}")
+        return jsonify({"error": str(err)}), 500
+    finally:
+        if connection and connection.is_connected():
+            cursor.close()
+            connection.close()
+
+
 # Add other endpoints like /api/bingo/overview and /api/bingo/ehb here
 # These can be complex and may require multiple queries similar to the /teams endpoint.
 # For now, they will return mock data in the frontend.

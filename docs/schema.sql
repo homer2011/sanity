@@ -711,6 +711,15 @@ CREATE TABLE `bingo_level_overrides` (
   UNIQUE KEY `uq_level_override` (`event_id`,`submission_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=latin1;
 
+CREATE TABLE `bingo_rules` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `event_id` int(11) NOT NULL,
+  `rules` mediumtext NOT NULL,
+  `saved_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_rules_event` (`event_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE `bingo_signups` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `event_id` int(11) NOT NULL,
