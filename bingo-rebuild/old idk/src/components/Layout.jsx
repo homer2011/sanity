@@ -11,6 +11,7 @@ const NAV_LINKS = [
   ['/stats', 'Stats'],
   ['/teams', 'Teams'],
   ['/draft', 'Draft'],
+  ['/rules', 'Rules'],
   ['/info', 'Info'],
   ['/builder', 'Builder'],
 ]

@@ -260,6 +260,8 @@ INSERT INTO bingo_kc_snapshots (event_id, snapshot_time, data) VALUES
 (2, CURDATE() - INTERVAL 1 DAY, '{"Anna.Test":{"chambers_of_xeric":45,"vorkath":20},"Bob.Test":{"theatre_of_blood":31},"Carl.Test":{"the_corrupted_gauntlet":40}}');
 
 INSERT INTO bingo_drafts (event_id, is_public) VALUES (2, 1);
+INSERT INTO bingo_rules (event_id, rules, saved_at) VALUES
+(2, '# Objective\nFinish as many tiles as you can with your team.\n\n# Rules\n- Post drops as soon as you get them.\n  - The **code word** has to be in the picture.\n- Have fun.', UTC_TIMESTAMP());
 INSERT INTO bingo_signups (event_id, name, user_id, rsn, hours, captain, signed_at, details, pick_no)
 SELECT 2, displayName, userId, mainRSN, CONCAT(10 + userId % 30, ' hours'), IF(userId < 9000000000000000004, 'Yes', 'No'), 'test', '[]', userId - 9000000000000000000
 FROM sanity2.users WHERE isActive = 1 ORDER BY userId;

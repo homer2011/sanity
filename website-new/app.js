@@ -84,12 +84,14 @@ function countdown(to) {
   };
   const iv = setInterval(tick, 1000); tick();
 }
+// Only when an admin has written rules for this bingo in the Builder
+const rulesLink = (row, id) => api("/bingo/rules?event_id=" + id).then((r) => { if (r.rules) row?.insertAdjacentHTML("beforeend", `<a class="btn ghost rules" href="${bingo("rules", id)}">Rules</a>`); }).catch(() => {});
 function nextBar(el) {
   return fill(el, eventList(), (l) => {
     const now = Date.now(), live = l.find((e) => e.start <= now && e.end > now), e = live || l.filter((x) => x.start > now).at(-1);
     if (!e) return el.remove();
     el.innerHTML = `<section class="next ${live ? "live-now" : ""}"><div class="wrap next-in">${boss(EVENT_BOSS[e.id] || SPARE[e.id % 6], 160, "")}<div><p>${live ? "Live now, ends in" : "Next event"}</p><h2>${esc(e.name)}</h2><p>${long.format(live ? e.end : e.start)}</p></div>${COUNT}<div class="row"><a class="btn" href="${bingo(live ? "board" : "", e.id)}">${live ? "Bingo board" : "Bingo page"}</a><a class="btn ghost" href="#event/${e.id}">${live ? "Event page" : "Details"}</a></div></div></section>`;
-    countdown(live ? e.end : e.start);
+    countdown(live ? e.end : e.start); rulesLink($(".row", el), e.id);
   }, "");
 }
 const TC = {}; // team colour by id, so a team keeps its colour everywhere
@@ -213,12 +215,12 @@ async function eventPage(id, tab = "board") {
   fill(main, eventList().then(async (l) => { const e = l.find((x) => x.id === id); return { l, e, x: e && e.start < Date.now() ? await eventData(id) : null }; }), ({ l, e, x }) => {
     if (!e) { main.innerHTML = head("Event not found", "It may have been a test event.") + '<div class="wrap body"><a class="btn" href="#events">All events</a></div>'; return; }
     const [back, front] = scene("night", id + 2), top = (inner) => `<section class="poster page">${back}${boss(EVENT_BOSS[id] || SPARE[id % 6], 900)}${front}<div class="wrap poster-in"><h1 class="huge">${esc(e.name)}</h1><p class="when">${long.format(x?.start || e.start)} until ${long.format(x?.end || e.end)}, your time</p>${inner}<div class="ev-go">${bingoLinks(id, e.end > Date.now())}${evPick(l, id)}</div></div></section>`;
-    if (!x) { main.innerHTML = top(COUNT) + '<div class="wrap body"><p class="note">The board and the teams appear here when the event starts.</p></div>'; evPicked(); return countdown(e.start); }
+    if (!x) { main.innerHTML = top(COUNT) + '<div class="wrap body"><p class="note">The board and the teams appear here when the event starts.</p></div>'; evPicked(); rulesLink($(".bingo-l"), id); return countdown(e.start); }
     E = x; team = Object.fromEntries(E.teams.map((t) => [t.id, t])); colours(E);
     Object.assign(ev, { t: E.end, sel: "all", tile: null, play: false, luck: E.teams[0]?.id });
     main.innerHTML = top(`<dl class="figs"><div><dt>Players</dt><dd>${nPlayers(E)}</dd></div><div><dt>Drops</dt><dd>${E.drops.length}</dd></div><div><dt>Kills</dt><dd>${num(E.totKc)}</dd></div><div><dt>Hours bossed</dt><dd>${num(E.totH)}</dd></div></dl>`)
       + `<div class="wrap body">${E.levels ? `<p class="note">This is a Levels board. The <a href="${bingo("board", id)}">bingo board</a> shows which levels are open.</p>` : ""}${tabs(EV_TABS, tab, "#event/" + id)}<div id="tab"></div></div>`;
-    evPicked();
+    evPicked(); rulesLink($(".bingo-l"), id);
     (EV_DRAW[tab] || tBoard)($("#tab"));
   }, "");
 }
