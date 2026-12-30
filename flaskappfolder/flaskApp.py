@@ -3875,7 +3875,6 @@ def get_discord_msgs_between():
 # score (playerOfMonth in website-new/calc.js). Only numbers: never who was in voice with whom.
 CLAN_DROP_WEIGHT = 4  # a drop with another clan member counts this many times a solo drop
 OUTSIDER_NAME = 'NonClannie'  # stands for people outside the clan in the drop log
-NOT_A_DROP = re.compile(r'diary|\bpb\b', re.I)  # diary and PB claims are in the drop log too
 _month_activity = {}
 
 
@@ -3886,10 +3885,11 @@ def _drop_size(value):
 
 
 def _month_drops(rows):
-    """{name: {clanDrops, soloDrops, dropPoints}} from (dropId, value, notes, name) rows, one per person on a drop"""
+    """{name: {clanDrops, soloDrops, dropPoints}} from (dropId, value, name) rows, one per person on a drop.
+    Diary carries and events are in the drop log too, and count as drops."""
     teams, values = {}, {}
-    for drop_id, value, notes, name in rows:
-        if name != OUTSIDER_NAME and not NOT_A_DROP.search(notes or ''):
+    for drop_id, value, name in rows:
+        if name != OUTSIDER_NAME:
             teams.setdefault(drop_id, set()).add(name)
             values[drop_id] = value
     totals = {}
@@ -3927,7 +3927,7 @@ def get_month_activity():
         """, (first_day, next_month))
         messages = {names[user_id]: count for user_id, count in cursor.fetchall() if user_id in names}
         cursor.execute("""
-            SELECT s.Id, s.value, s.notes, u.displayName
+            SELECT s.Id, s.value, u.displayName
             FROM sanity2.submissions s
             JOIN sanity2.submissionstatus st ON st.id = s.status
             JOIN sanity2.submission_participants sp ON sp.dropId = s.Id
