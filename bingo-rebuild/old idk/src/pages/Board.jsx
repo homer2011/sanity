@@ -12,6 +12,7 @@ import {
 } from '../api.js'
 import { Loading, ErrorBox, Empty } from '../components/Status.jsx'
 import { HiddenLevel, LevelHeading } from '../components/Levels.jsx'
+import TileItems from '../components/TileItems.jsx'
 import { buildItemPointsMap } from '../lib/bingo.js'
 import {
   EMPTY_META,
@@ -377,25 +378,7 @@ export default function Board() {
               </div>
             </div>
 
-            <h3 className="sn-card-title mb-3">
-              Associated Items
-            </h3>
-            {(itemsByTile[selected.tile_id] ?? []).length === 0 ? (
-              <p className="text-slate-400 text-sm">
-                No items listed for this tile.
-              </p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {itemsByTile[selected.tile_id].map((item, i) => (
-                  <span
-                    key={`${item}-${i}`}
-                    className="bg-sn-inset px-3 py-1.5 rounded-full text-sm border border-sn-line text-slate-200"
-                  >
-                    {item}
-                  </span>
-                ))}
-              </div>
-            )}
+            <TileItems items={itemsByTile[selected.tile_id]} />
           </div>
         </div>
       )}

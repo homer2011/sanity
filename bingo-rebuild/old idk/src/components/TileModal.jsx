@@ -1,11 +1,12 @@
 // The tile pop-up shared by the team page and the Overview: the tile's details,
-// one team's progress on it, the drops that counted and, on Levels boards,
+// one team's progress on it, its items, the drops that counted and, on Levels boards,
 // the drops that did not count yet.
 import { useEffect } from 'react'
 import { proofLink } from '../lib/bingo.js'
 import { levelStatus } from '../lib/levels.js'
+import TileItems from './TileItems.jsx'
 
-export default function TileModal({ tile, teamName, teamId, progress, teamDrops, levelState, onClose }) {
+export default function TileModal({ tile, teamName, teamId, progress, teamDrops, tileItems, levelState, onClose }) {
   // Close with the Escape key.
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose()
@@ -95,6 +96,12 @@ export default function TileModal({ tile, teamName, teamId, progress, teamDrops,
             </div>
           )
         })()}
+
+        <div className="mb-6">
+          <TileItems
+            items={tileItems.filter((ti) => ti.tileId === selectedId).map((ti) => ti.dropName)}
+          />
+        </div>
 
         <h3 className="sn-card-title mb-3">
           Drops Received
