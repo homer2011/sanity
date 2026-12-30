@@ -126,6 +126,8 @@ export const updateBossImage = (data) => post('/bingo/update_boss_image', data)
 export const deleteBossImage = (data) => post('/bingo/delete_boss_image', data)
 export const getBossMapping = () => get('/bingo/boss_mapping')
 export const saveBossMapping = (data) => post('/bingo/save_boss_mapping', data)
+export const getBossNames = () => get('/bingo/boss_names')
+export const saveBossNames = (data) => post('/bingo/save_boss_names', data)
 export const womTroubleshoot = (eventId) =>
   get(`/bingo/wom_troubleshoot${eventId ? `?event_id=${eventId}` : ''}`)
 

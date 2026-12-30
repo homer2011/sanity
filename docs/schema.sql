@@ -640,6 +640,13 @@ CREATE TABLE `bingo_boss_mapping` (
   PRIMARY KEY (`wom_metric`)
 ) ENGINE=InnoDB DEFAULT CHARSET=latin1;
 
+CREATE TABLE `bingo_boss_names` (
+  `boss_name` varchar(100) NOT NULL,
+  `other_name` varchar(100) NOT NULL,
+  `is_group` tinyint(4) NOT NULL DEFAULT '0',
+  PRIMARY KEY (`boss_name`,`other_name`)
+) ENGINE=InnoDB DEFAULT CHARSET=latin1;
+
 CREATE TABLE `bingo_drafts` (
   `event_id` int(11) NOT NULL,
   `is_public` tinyint(4) NOT NULL DEFAULT '0',

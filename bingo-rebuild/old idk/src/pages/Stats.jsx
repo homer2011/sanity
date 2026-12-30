@@ -14,7 +14,8 @@ import {
   getUsersRsns,
 } from '../api.js'
 import { Loading, ErrorBox, Empty } from '../components/Status.jsx'
-import { buildItemPointsMap, buildRsnToTeam, computeDropAllocation, computeTeamTileProgress, normName, resolveEhbRate, splitList, titleCaseBoss, toSnakeCase } from '../lib/bingo.js'
+import { tileMetrics } from '../lib/bossNames.js'
+import { buildItemPointsMap, buildRsnToTeam, computeDropAllocation, computeTeamTileProgress, normName, resolveEhbRate, splitList, titleCaseBoss } from '../lib/bingo.js'
 import { EMPTY_META, levelStatus, loadBoardMeta, tileLabel, tileLevel, tileSlot, useLevelGate } from '../lib/levels.js'
 
 export default function Stats() {
@@ -271,17 +272,6 @@ export default function Stats() {
     [bossColumns],
   )
 
-  // Reverse mapping: normalized boss (tile) name -> WOM metrics.
-  const metricsByBoss = useMemo(() => {
-    const map = {}
-    mapping.forEach((m) => {
-      const key = normName(m.boss_name)
-      if (!map[key]) map[key] = []
-      map[key].push(m.wom_metric)
-    })
-    return map
-  }, [mapping])
-
   const nameToTeam = useMemo(() => {
     const map = {}
     members.forEach((m) => {
@@ -334,7 +324,7 @@ export default function Stats() {
         !!levelState &&
         levelStatus(levelState, Number(tileTeamId), tileLevel(tile, idx, settings)) ===
           'locked'
-      const metrics = metricsByBoss[normName(tile.text)] || [toSnakeCase(tile.text)]
+      const metrics = tileMetrics(tile.text, mapping, bossColumns)
       let tileEhb = 0
       metrics.forEach((metric) => {
         const kcVal = teamKcByMetric[metric] || 0
@@ -365,7 +355,7 @@ export default function Stats() {
         started: p ? p.count > 0 || p.raw > 0 : false,
       }
     })
-  }, [board, metricsByBoss, teamKcByMetric, mapping, ehb, tileProgressForTeam, meta, levelState, tileTeamId])
+  }, [board, bossColumns, teamKcByMetric, mapping, ehb, tileProgressForTeam, meta, levelState, tileTeamId])
 
   // Sum of lucky/unlucky hours across all tiles for the selected team.
   const luckTotals = useMemo(() => {

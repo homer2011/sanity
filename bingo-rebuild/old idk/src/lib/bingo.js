@@ -1,5 +1,7 @@
 // Shared helpers reproduced from the original bundle's scoring/matching logic.
 
+import { bossKey, groupsOf, tileMetrics } from './bossNames.js'
+
 // Normalize a drop/item name for matching (original helper `Ke`).
 export function normDrop(x) {
   return (x || '')
@@ -162,6 +164,9 @@ export function buildEhbRateMap(ehbList) {
   for (const e of ehbList || []) {
     const key = toSnakeCase(e.boss)
     if (key) map[key] = Number(e.ehb) || 0
+    // Also by the name of the boss, whatever the spelling. The first one counts.
+    const boss = '=' + bossKey(e.boss)
+    if (boss !== '=' && map[boss] == null) map[boss] = Number(e.ehb) || 0
   }
   return map
 }
@@ -181,7 +186,37 @@ export function resolveEhbRate(column, mapping, ehbList, rateMap) {
     const bk = toSnakeCase(m.boss_name)
     if (rates[bk] != null) return rates[bk]
   }
+  // Then every other name of the boss, and last the rate of a group it is in
+  for (const boss of [bossKey(column), m && bossKey(m.boss_name), ...groupsOf(column)]) {
+    if (boss && rates['=' + boss] != null) return rates['=' + boss]
+  }
   return 0
+}
+
+// What isn't linked for a bingo, so nothing is left out without anyone noticing.
+//   kills: bosses that were killed but have no EHB rate (they count as 0 hours)
+//   missing: before there are kills, every boss without a rate
+//   rates: rates that no WiseOldMan boss uses, usually a spelling mistake
+//   tiles: tiles without a boss (their hours can't be shown)
+export function findUnlinked({ kc, board, mapping, ehbList }) {
+  const metrics = [...new Set([...mapping.map((m) => m.wom_metric), ...Object.keys(kc[0] || {}).filter((k) => k !== 'RSN')])]
+  const rateMap = buildEhbRateMap(ehbList)
+  const noRate = metrics
+    .filter((m) => !(resolveEhbRate(m, mapping, ehbList, rateMap) > 0))
+    .map((m) => ({ name: m, kills: kc.reduce((sum, row) => sum + (Number(row[m]) || 0), 0) }))
+  const used = new Set(
+    metrics.flatMap((m) => {
+      const own = mapping.find((x) => normName(x.wom_metric) === normName(m))?.boss_name
+      return [m, own].filter(Boolean).map(bossKey).concat(groupsOf(m))
+    }),
+  )
+  const hasKills = kc.some((row) => metrics.some((m) => Number(row[m]) > 0))
+  return {
+    kills: noRate.filter((x) => x.kills > 0).sort((a, b) => b.kills - a.kills),
+    missing: hasKills || !ehbList.length ? [] : noRate.map((x) => x.name),
+    rates: [...new Set(ehbList.map((e) => e.boss).filter((b) => !used.has(bossKey(b))))],
+    tiles: [...new Set(board.map((t) => t.text).filter((n) => n && !tileMetrics(n, mapping, metrics).length))],
+  }
 }
 
 // Total EHB for a KC row = sum over boss columns of (KC / ehbRate).

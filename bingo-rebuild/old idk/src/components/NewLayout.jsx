@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useEvent } from '../context/EventContext.jsx'
 import { mainSite } from '../lib/site.js'
 
 // The menu of the new main site (website-new/index.html). Keep the two the same.
+// "Bingo" comes after Events and is this site itself.
 const MENU = [
-  ['events', 'Events'],
   ['members', 'Members'],
   ['diary', 'Diary'],
   ['leaderboards', 'Leaderboards'],
@@ -63,8 +63,12 @@ export default function NewLayout({ links }) {
             Menu
           </button>
           <nav id="nl-menu" className={`nl-menu ${menuOpen ? 'is-open' : ''}`} aria-label="Main">
+            <a href={mainSite('events')}>Events</a>
+            <Link to="/" className="is-here">
+              Bingo
+            </Link>
             {MENU.map(([page, label]) => (
-              <a key={page} href={mainSite(page)} className={page === 'events' ? 'is-here' : undefined}>
+              <a key={page} href={mainSite(page)}>
                 {label}
               </a>
             ))}

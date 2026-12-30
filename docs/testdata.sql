@@ -221,6 +221,14 @@ SELECT e.id, i.bossName, i.item, i.itemPoints, i.droprate, i.hoursToGetDrop FROM
 INSERT INTO bingo_boss_mapping (wom_metric, boss_name) VALUES
 ('chambers_of_xeric', 'Chambers Of Xeric'), ('theatre_of_blood', 'Theatre Of Blood'), ('tombs_of_amascut_expert', 'Tombs Of Amascut Expert'),
 ('the_corrupted_gauntlet', 'The Corrupted Gauntlet'), ('vorkath', 'Vorkath');
+-- The same as BOSS_NAME_LINKS and BOSS_NAME_GROUPS in flaskApp.py
+INSERT INTO bingo_boss_names (boss_name, other_name, is_group) VALUES
+('General Graardor', 'Bandos', 0), ('Barrows', 'Barrows Chests', 0), ('Chambers of Xeric CM', 'Chambers of Xeric Challenge Mode', 0),
+('The Corrupted Gauntlet', 'Corrupted gaunlet', 0), ('Dagannoth Kings', 'Dagganoth Kings', 0), ('Delve', 'Doom of Mokhaiotl', 0),
+('Duke Sucellus', 'Duke', 0), ('The Leviathan', 'Levi', 0), ('Moons of Peril', 'Lunar Chests', 0),
+('Moons of Peril', 'Perilous Moons', 0), ('Moons of Peril', 'Perlous Moons', 0), ('Theatre of Blood HM', 'Theatre of Blood Hard Mode', 0),
+('Vardorvis', 'Vard', 0), ('The Whisperer', 'Whisp', 0), ('Dagannoth Kings', 'Dagannoth Prime', 1),
+('Dagannoth Kings', 'Dagannoth Rex', 1), ('Dagannoth Kings', 'Dagannoth Supreme', 1);
 INSERT INTO bingo_boss_ehb (event_id, boss, ehb)
 SELECT e.id, b.boss, b.ehb FROM bingo_events e JOIN (SELECT 'Chambers Of Xeric' boss, 3 ehb UNION ALL SELECT 'Theatre Of Blood', 3 UNION ALL SELECT 'Tombs Of Amascut Expert', 3
  UNION ALL SELECT 'The Corrupted Gauntlet', 7.2 UNION ALL SELECT 'Vorkath', 34) b;

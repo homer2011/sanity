@@ -116,6 +116,84 @@ def _norm_name(s):
     return ' '.join((s or '').lower().replace('_', ' ').split())
 
 
+# Names the table starts with. After that the bingo admins change them in the Builder
+# (Items & EHB). The bingo site has the same list in lib/bossNames.js, for when the API
+# can't be reached.
+BOSS_NAME_LINKS = [
+    # (our name, other name for the same boss)
+    ('General Graardor', 'Bandos'),
+    ('Barrows', 'Barrows Chests'),
+    ('Chambers of Xeric CM', 'Chambers of Xeric Challenge Mode'),
+    ('The Corrupted Gauntlet', 'Corrupted gaunlet'),
+    ('Dagannoth Kings', 'Dagganoth Kings'),
+    ('Delve', 'Doom of Mokhaiotl'),
+    ('Duke Sucellus', 'Duke'),
+    ('The Leviathan', 'Levi'),
+    ('Moons of Peril', 'Lunar Chests'),
+    ('Moons of Peril', 'Perilous Moons'),
+    ('Moons of Peril', 'Perlous Moons'),
+    ('Theatre of Blood HM', 'Theatre of Blood Hard Mode'),
+    ('Vardorvis', 'Vard'),
+    ('The Whisperer', 'Whisp'),
+]
+BOSS_NAME_GROUPS = [
+    # (group, boss in the group). The group counts the kills of all its bosses.
+    ('Dagannoth Kings', 'Dagannoth Prime'),
+    ('Dagannoth Kings', 'Dagannoth Rex'),
+    ('Dagannoth Kings', 'Dagannoth Supreme'),
+]
+
+
+def _boss_letters(name):
+    """The same for "Kree arra", "Kree'arra" and "kreearra"."""
+    words = re.sub(r'[^a-z0-9]+', ' ', (name or '').lower()).split()
+    if len(words) > 1 and words[0] == 'the':
+        words = words[1:]
+    return ''.join(words)
+
+
+def _get_boss_names(cursor):
+    """All linked boss names. Makes and fills the table the first time. Needs a dictionary cursor."""
+    cursor.execute("SHOW TABLES LIKE 'bingo_boss_names'")
+    if not cursor.fetchall():
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS bingo_boss_names (
+                boss_name VARCHAR(100) NOT NULL,
+                other_name VARCHAR(100) NOT NULL,
+                is_group TINYINT NOT NULL DEFAULT 0,
+                PRIMARY KEY (boss_name, other_name)
+            )
+        """)
+        cursor.executemany(
+            "INSERT IGNORE INTO bingo_boss_names (boss_name, other_name, is_group) VALUES (%s, %s, %s)",
+            [(boss, other, 0) for boss, other in BOSS_NAME_LINKS]
+            + [(group, boss, 1) for group, boss in BOSS_NAME_GROUPS])
+        cursor.execute("COMMIT")
+    cursor.execute("SELECT boss_name, other_name, is_group FROM bingo_boss_names "
+                   "ORDER BY is_group, boss_name, other_name")
+    return cursor.fetchall()
+
+
+def _add_boss_pictures(cursor, tiles):
+    """Sets image_url of every tile, also when the picture is saved under another name of the boss."""
+    try:
+        links = _get_boss_names(cursor)
+    except mysql.connector.Error as err:
+        print(f"Could not read the boss names: {err}")
+        links = []
+    ours = {_boss_letters(r['other_name']): _boss_letters(r['boss_name']) for r in links if not r['is_group']}
+
+    def key(name):
+        letters = _boss_letters(name)
+        return ours.get(letters, letters)
+
+    cursor.execute("SELECT bossName, bossImageUrl FROM bingo_bossImages ORDER BY id DESC")
+    pictures = {key(r['bossName']): r['bossImageUrl'] for r in cursor.fetchall() if r['bossImageUrl']}
+    for tile in tiles:
+        tile['image_url'] = pictures.get(key(tile.get('task_name') or tile.get('text')))
+    return tiles
+
+
 # The WiseOldMan API key is optional: set WOM_API_KEY in flask.env. Without a key,
 # or if it is refused, everything still works, only slower. WiseOldMan allows 20
 # requests a minute without a key and 100 with one. Background jobs stay below
@@ -3427,10 +3505,9 @@ def _load_plugin_bingo(event_id):
 
         scored = _score_bingo(
             board,
-            rows("""SELECT t.id, t.position, t.task_name, t.description, t.tileType, t.dropOrPointReq, t.points,
-                           i.bossImageUrl AS image_url
-                    FROM bingo_tiles t LEFT JOIN bingo_bossImages i ON i.bossName = t.task_name
-                    WHERE t.board_id = %s ORDER BY t.position""", saved.get('id')),
+            _add_boss_pictures(cursor, rows(
+                """SELECT t.id, t.position, t.task_name, t.description, t.tileType, t.dropOrPointReq, t.points
+                   FROM bingo_tiles t WHERE t.board_id = %s ORDER BY t.position""", saved.get('id'))),
             rows("SELECT tileId, dropName FROM bingo_tile_items WHERE eventId = %s", event_id),
             {_bingo_item(r['item']): float(r['itemPoints'] or 0)
              for r in _get_event_items(connection, event_id) if r['item']},
@@ -4518,16 +4595,13 @@ def get_bingo_board():
                 t.points,
                 t.tileType,
                 t.dropOrPointReq,
-                bbi.bossImageUrl as image_url,
                 0 as completed
             FROM bingo_tiles t
-            LEFT JOIN sanitybingo.bingo_bossImages bbi ON bbi.bossName = t.task_name
             WHERE t.board_id = %s
             ORDER BY t.position;
         """
         cursor.execute(tile_query, (board_id,))
-        board_data = cursor.fetchall()
-        return jsonify(board_data)
+        return jsonify(_add_boss_pictures(cursor, cursor.fetchall()))
 
     except mysql.connector.Error as err:
         print(f"Error fetching bingo board: {err}")
@@ -5042,15 +5116,13 @@ def get_board_details(event_id):
                 bt.description, 
                 bt.tileType, 
                 bt.dropOrPointReq, 
-                bt.points,
-                bbi.bossImageUrl as image_url
+                bt.points
             FROM bingo_tiles bt 
-            LEFT JOIN sanitybingo.bingo_bossImages bbi on bbi.bossName = bt.task_name
             WHERE bt.board_id = %s
             ORDER BY bt.position
         """
         cursor.execute(tile_query, (board_id,))
-        tiles = cursor.fetchall()
+        tiles = _add_boss_pictures(cursor, cursor.fetchall())
 
         if not tiles:
             return jsonify([])
@@ -7316,6 +7388,71 @@ def save_boss_mapping():
                 )
         connection.commit()
         return jsonify({"message": f"{len(data)} boss mappings saved"}), 200
+    except mysql.connector.Error as err:
+        if connection: connection.rollback()
+        return jsonify({"error": str(err)}), 500
+    finally:
+        if connection and connection.is_connected():
+            cursor.close()
+            connection.close()
+
+
+# --- BOSS NAMES (other names of a boss, and groups of bosses) ---
+@app.route('/api/bingo/boss_names', methods=['GET'])
+def get_boss_names():
+    connection = None
+    try:
+        connection = mysql.connector.connect(**BINGO_DB_CONFIG)
+        cursor = connection.cursor(dictionary=True)
+        return jsonify(_get_boss_names(cursor))
+    except mysql.connector.Error as err:
+        return jsonify({"error": str(err)}), 500
+    finally:
+        if connection and connection.is_connected():
+            cursor.close()
+            connection.close()
+
+
+@app.route('/api/bingo/save_boss_names', methods=['POST'])
+@bingo_admin_required
+def save_boss_names():
+    """Replaces all linked names. Expects a JSON array of {boss_name, other_name, is_group}."""
+    data = request.get_json()
+    if not isinstance(data, list) or not all(isinstance(row, dict) for row in data):
+        return jsonify({"error": "Expected a JSON array"}), 400
+
+    links, groups = {}, {}
+    for row in data:
+        boss, other = (str(row.get(k) or '').strip() for k in ('boss_name', 'other_name'))
+        if not _boss_letters(boss) or not _boss_letters(other):
+            return jsonify({"error": f"A name is missing: '{boss}' and '{other}'"}), 400
+        if max(len(boss), len(other)) > 100:
+            return jsonify({"error": f"This name is too long: {max(boss, other, key=len)[:60]}..."}), 400
+        if _boss_letters(boss) == _boss_letters(other):
+            continue  # already the same boss
+        if row.get('is_group'):
+            groups[(_boss_letters(boss), _boss_letters(other))] = (boss, other, 1)
+            continue
+        first = links.setdefault(_boss_letters(other), (boss, other, 0))
+        if _boss_letters(first[0]) != _boss_letters(boss):
+            return jsonify({"error": f"{other} is linked to both {first[0]} and {boss}. Choose one."}), 400
+    for boss, other, _ in links.values():
+        if _boss_letters(boss) in links:
+            return jsonify({"error": f"{boss} is itself another name for {links[_boss_letters(boss)][0]}. "
+                                     f"Put {other} there too."}), 400
+
+    connection = None
+    try:
+        connection = mysql.connector.connect(**BINGO_DB_CONFIG)
+        cursor = connection.cursor(dictionary=True)
+        _get_boss_names(cursor)  # makes the table if it isn't there
+        cursor.execute("DELETE FROM bingo_boss_names")
+        cursor.executemany(
+            "REPLACE INTO bingo_boss_names (boss_name, other_name, is_group) VALUES (%s, %s, %s)",
+            list(groups.values()) + list(links.values()))
+        connection.commit()
+        _plugin_bingo_cache.clear()
+        return jsonify({"message": f"{len(links)} other names and {len(groups)} group bosses saved"}), 200
     except mysql.connector.Error as err:
         if connection: connection.rollback()
         return jsonify({"error": str(err)}), 500

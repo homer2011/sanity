@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react'
-import { getEvents } from '../api.js'
+import { getBossNames, getEvents } from '../api.js'
+import { setBossNames } from '../lib/bossNames.js'
 
 const EventContext = createContext({
   events: [],
@@ -24,7 +25,9 @@ export function EventProvider({ children }) {
 
   // Load events on mount and default-select the most recent by start_date.
   useEffect(() => {
-    refreshEvents().then((list) => {
+    // The linked boss names come first, because every page needs them to add up kills
+    const names = getBossNames().then(setBossNames).catch(() => {})
+    names.then(refreshEvents).then((list) => {
       if (list.length > 0) {
         const latest = list.reduce((a, b) =>
           new Date(a.start_date) > new Date(b.start_date) ? a : b,
