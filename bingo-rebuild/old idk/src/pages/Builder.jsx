@@ -30,6 +30,7 @@ import {
   fetchKc,
   updateBoard,
   copyBoard,
+  getCodewords,
   updateBossImage,
   deleteBossImage,
   addTeam,
@@ -72,6 +73,7 @@ const TILE_TYPE_LABELS = {
   Unique: 'Unique Item Count',
   KC: 'Kill Count',
   Points: 'Raid/Item Points',
+  Set: 'Different Items (each counts once)',
 }
 
 function splitCombined(combined) {
@@ -275,6 +277,9 @@ function BoardTab({ selectedEventId, events, refreshEvents }) {
   const [tiles, setTiles] = useState([])
   const [layout, setLayout] = useState(NORMAL_LAYOUT)
   const [bonus, setBonus] = useState(0)
+  // Levels: code word per level. null = not loaded, then saving leaves them alone.
+  const [codewords, setCodewords] = useState(null)
+  const [incomplete, setIncomplete] = useState(false)
   const [bossList, setBossList] = useState([])
   const [bossImages, setBossImages] = useState([])
   const [bossItems, setBossItems] = useState([])
@@ -292,13 +297,21 @@ function BoardTab({ selectedEventId, events, refreshEvents }) {
     setLoading(true)
     setErr('')
     try {
-      const [details, rawSettings, images, ehb, items] = await Promise.all([
+      const [details, words, rawSettings, images, ehb, items] = await Promise.all([
         getBoardDetails(eventId),
+        getCodewords(eventId).catch(() => null),
         getBoardSettings(eventId),
         getBossImages(),
         getBossEhb(eventId),
         getBossItems(eventId),
       ])
+      // The server hides levels from visitors. Saving a board without them would delete them.
+      const hidden = details.some((t) => t.hidden)
+      setIncomplete(hidden)
+      if (hidden) {
+        setErr('The server did not send the hidden levels, so this board can not be saved now. Reload the page or log in again.')
+      }
+      setCodewords(words && Array.from({ length: MAX_LEVELS }, (_, i) => words[i + 1] ?? ''))
       // The tiles first: a name we don't know is listed the way it is on the board
       setBossList(
         uniqueBosses([
@@ -387,6 +400,7 @@ function BoardTab({ selectedEventId, events, refreshEvents }) {
         boardType: layout.type,
         gridRows: layout.rows,
         gridCols: layout.cols,
+        ...(isLevels && codewords ? { codewords: codewords.slice(0, layout.rows) } : {}),
         // Levels boards send every slot: the server skips the empty ones but
         // keeps the numbering, so each tile stays on its level.
         tiles: isLevels
@@ -636,10 +650,36 @@ function BoardTab({ selectedEventId, events, refreshEvents }) {
           </div>
         )}
 
+        {!loading && layout.type === 'levels' && codewords && (
+          <div className="mx-auto mt-6" style={{ maxWidth: Math.min(900, 72 + layout.cols * 140) }}>
+            <h3 className="sn-card-title mb-1">Code words</h3>
+            <p className="text-xs text-slate-400 mb-3">
+              A team sees the code word of the level it is on, on the Board page after logging in
+              with Discord. Leave a level empty to keep using the one before it. Save the board to
+              save them.
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {codewords.slice(0, layout.rows).map((word, i) => (
+                <label key={i} className="flex items-center gap-2 text-sm text-slate-300">
+                  <span className="w-16 shrink-0">Level {i + 1}</span>
+                  <input
+                    value={word}
+                    maxLength={100}
+                    onChange={(e) =>
+                      setCodewords((prev) => prev.map((w, k) => (k === i ? e.target.value : w)))
+                    }
+                    className="flex-1 min-w-0 p-2 sn-field text-white"
+                  />
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="flex justify-end mt-4">
           <button
             onClick={handleSaveBoard}
-            disabled={saving}
+            disabled={saving || loading || incomplete}
             className="font-bold py-3 px-8 sn-btn sn-btn-emerald"
           >
             {saving ? 'Saving...' : 'Save Board'}

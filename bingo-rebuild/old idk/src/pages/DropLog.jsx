@@ -128,6 +128,12 @@ export default function DropLog() {
             (levelState.levelOf[t.id] != null &&
               levelState.levelOf[t.id] < levelState.revealed),
         )
+        // Not another tile of the same boss, that this drop wasn't for
+        .filter(
+          (t) =>
+            !info ||
+            [info.counted, info.waiting, info.notCounted, info.already].some((s) => s.has(t.id)),
+        )
         .map((t) => ({
           ...t,
           status:
@@ -135,7 +141,9 @@ export default function DropLog() {
               ? 'counted'
               : info.waiting.has(t.id)
                 ? 'waiting'
-                : 'notCounted',
+                : info.already.has(t.id)
+                  ? 'already'
+                  : 'notCounted',
         }))
       return {
         ...d,
@@ -310,7 +318,9 @@ export default function DropLog() {
                                   ? ' (not counted: the team had not unlocked this level yet)'
                                   : t.status === 'waiting'
                                     ? ' (approved: counts once the team unlocks this level)'
-                                    : ''
+                                    : t.status === 'already'
+                                      ? ' (not counted: the team already had this item)'
+                                      : ''
                               }`
                             : t.name,
                         )

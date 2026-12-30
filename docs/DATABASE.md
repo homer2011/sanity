@@ -303,6 +303,8 @@ erDiagram
 - `bingo_team_icons`: the tiny picture the RuneLite plugin shows next to a player's rank, chosen in the Builder. Teams without a row get a flag. The API makes this table itself. `bingo_teams.image_url` is the big logo on the website.
 - `bingo_item_values` and `bingo_tile_completion` are only used by older API addresses.
 - `bingo_level_overrides`: drops an admin lets count on a Levels board although the level was still locked.
+- `bingo_level_codewords`: the code word of every level. The API only gives a team the one of the level it is on, and leaves out the tiles of levels that nobody has reached.
+- `bingo_tiles.tileType`: `Unique` counts drops, `Set` counts different items, `Points` adds up item points, `KC` is only shown.
 
 ## Other databases
 

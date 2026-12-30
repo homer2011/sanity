@@ -85,7 +85,7 @@ export function computeDropTiles(notes, tileItems, board, itemPointsMap, allowed
     if (tile.tileType === 'Points') {
       const ip = itemPointsMap[note] || 0
       tilePoints += (ip / req) * pts
-    } else if (tile.tileType === 'Unique') {
+    } else if (tile.tileType === 'Unique' || tile.tileType === 'Set') {
       // One drop counts as 1/requirement of the tile. (KC tiles get no drop
       // contribution — they complete via boss KC.)
       tilePoints += (1 / req) * pts
@@ -255,18 +255,26 @@ export function computeTeamTileProgress(teamDrops, tileItems, board, itemPointsM
     const dropNames = (tileItems || [])
       .filter((ti) => ti.tileId === id)
       .map((ti) => normDrop(ti.dropName))
-    const matching = (teamDrops || []).filter(
+    let matching = (teamDrops || []).filter(
       (d) =>
         dropNames.includes(normDrop(d.notes)) &&
         (!d._allowed || d._allowed.has(id)),
     )
+    // A Set tile takes every item once
+    if (t.tileType === 'Set') {
+      const had = new Set()
+      const first = [...matching]
+        .sort((a, b) => new Date(a.reviewedDate) - new Date(b.reviewedDate) || a.Id - b.Id)
+        .filter((d) => !had.has(normDrop(d.notes)) && had.add(normDrop(d.notes)))
+      matching = matching.filter((d) => first.includes(d))
+    }
     p.count = matching.length
     p.drops = matching
 
     // Raw progress: drop count for Unique, summed item points for Points
     // (KC tiles stay at 0 — they complete via boss KC, not drops).
     let raw = 0
-    if (t.tileType === 'Unique') {
+    if (t.tileType === 'Unique' || t.tileType === 'Set') {
       raw = matching.length
     } else if (t.tileType === 'Points') {
       raw = matching.reduce(

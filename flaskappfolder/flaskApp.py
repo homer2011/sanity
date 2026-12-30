@@ -817,7 +817,7 @@ def check_council_role(member_data):
 # --- DISCORD OAUTH ROUTES ---
 
 # Pages that may be opened after the login. Without one of these: the admin page.
-LOGIN_RETURN_PAGES = {'builder': '/bingo/builder'}
+LOGIN_RETURN_PAGES = {'builder': '/bingo/builder', 'board': '/bingo/board'}
 
 
 @app.route('/auth/login')
@@ -3439,7 +3439,8 @@ def _score_bingo(board, tiles, tile_items, item_points, teams, members, drops, o
         def count(drop, tile_ids):
             for tile_id in tile_ids:
                 kind = shown_tiles[tile_id]['type']
-                gain = 1 if kind == 'Unique' else item_points.get(_bingo_item(drop['notes']), 0) if kind == 'Points' else 0
+                gain = (1 if kind in ('Unique', 'Set')
+                        else item_points.get(_bingo_item(drop['notes']), 0) if kind == 'Points' else 0)
                 progress[tile_id]['value'] += gain
                 progress[tile_id]['drops'].append({'item': tiles_by_item[_bingo_item(drop['notes'])][tile_id],
                                                    'players': drop['member_names'] or drop['submitter'],
@@ -3448,17 +3449,29 @@ def _score_bingo(board, tiles, tile_items, item_points, teams, members, drops, o
         def done(tile_id):
             return progress[tile_id]['value'] >= shown_tiles[tile_id]['needed']
 
+        def choose(drop, tile_ids):
+            """The tiles that get the drop. The same boss can be on several levels: then it is for the tile that
+            still needs it, or else for the newest one. A Set tile takes every item once."""
+            item = _bingo_item(drop['notes'])
+            tile_ids = [i for i in tile_ids if shown_tiles[i]['type'] != 'Set'
+                        or all(_bingo_item(d['item']) != item for d in progress[i]['drops'])]
+            if not levels:
+                return tile_ids
+            newest = max([shown_tiles[i]['level'] for i in tile_ids], default=0)
+            return ([i for i in tile_ids if not done(i)]
+                    or [i for i in tile_ids if shown_tiles[i]['level'] == newest])
+
         for drop in [None] + own:
             if drop:
                 matched = tiles_by_item.get(_bingo_item(drop['notes']), {})
-                count(drop, [i for i in matched if shown_tiles[i]['level'] <= completed])
+                count(drop, choose(drop, [i for i in matched if shown_tiles[i]['level'] <= completed]))
                 locked = [i for i in matched if shown_tiles[i]['level'] > completed]
                 if locked and drop['Id'] in overrides:
                     waiting.append((drop, locked))
             while completed < level_count and all(done(i) for i in by_level[completed]):
                 completed += 1
                 for waited, ids in waiting:
-                    count(waited, [i for i in ids if shown_tiles[i]['level'] == completed])
+                    count(waited, choose(waited, [i for i in ids if shown_tiles[i]['level'] == completed]))
 
         finished = [i for i in progress if done(i)]
         points = sum(shown_tiles[i]['points'] for i in finished)
@@ -3529,6 +3542,8 @@ def _load_plugin_bingo(event_id):
                     WHERE t.event_id = %s""", event_id),
             _fetch_bingo_drops(event_id),
             overrides)
+        if scored['levels'] and event['start_date'] and event['start_date'] > datetime.datetime.utcnow():
+            scored['revealed'], scored['tiles'] = 0, []  # Level 1 is a surprise until the start
         scored['icons'] = _get_team_icons(cursor, event_id)
         scored['event'] = event
         scored['events'] = [{'id': e['id'], 'name': e['name']} for e in events]
@@ -3537,20 +3552,49 @@ def _load_plugin_bingo(event_id):
         connection.close()
 
 
-def _answer_plugin_bingo(answer):
-    """Answers with what `answer` makes of the board that ?event_id= asks for."""
-    event_id = request.args.get('event_id', type=int)
+def _cached_bingo(event_id):
+    """What _load_plugin_bingo gives, at most 30 seconds old."""
     loaded, board = _plugin_bingo_cache.get(event_id, (0, None))
     if time.time() - loaded >= PLUGIN_BINGO_CACHE_SECONDS:
-        try:
-            board = _load_plugin_bingo(event_id)
-        except mysql.connector.Error as err:
-            print(f"Error fetching plugin bingo: {err}")
-            return jsonify({"error": "Could not load the bingo"}), 500
-        if board is None:
-            return jsonify({"error": "No bingo found"}), 404
-        _plugin_bingo_cache[event_id] = (time.time(), board)
+        board = _load_plugin_bingo(event_id)
+        if board is not None:
+            _plugin_bingo_cache[event_id] = (time.time(), board)
+    return board
+
+
+def _answer_plugin_bingo(answer):
+    """Answers with what `answer` makes of the board that ?event_id= asks for."""
+    try:
+        board = _cached_bingo(request.args.get('event_id', type=int))
+    except mysql.connector.Error as err:
+        print(f"Error fetching plugin bingo: {err}")
+        return jsonify({"error": "Could not load the bingo"}), 500
+    if board is None:
+        return jsonify({"error": "No bingo found"}), 404
     return jsonify(answer(board))
+
+
+# --- LEVELS: secret levels ---
+# Levels that no team has reached yet are not sent to visitors at all, because everybody
+# can read what a page downloads. Bingo admins get everything, the Builder needs it.
+def _shown_tiles(cursor, event_id):
+    """The ids of the tiles this visitor may see, or None for all of them."""
+    cursor.execute("SELECT * FROM bingo_boards WHERE event_id = %s", (event_id,))
+    if not any(board.get('board_type') == 'levels' for board in cursor.fetchall()) or _is_bingo_admin():
+        return None
+    board = _cached_bingo(event_id)
+    return {tile['id'] for tile in board['tiles']} if board else set()
+
+
+_SECRET_TILE = {'text': '', 'sub_text': '', 'task_name': '', 'description': '', 'image_url': None,
+                'tileType': 'Unique', 'dropOrPointReq': 1, 'items': []}
+
+
+def _without_secrets(tiles, id_key, shown):
+    """Secret tiles keep their place and points, and get hidden = True."""
+    return [tile if shown is None or tile[id_key] in shown
+            else dict({key: _SECRET_TILE.get(key, value) for key, value in tile.items()}, hidden=True)
+            for tile in tiles]
 
 
 @app.route('/api/plugin/bingo', methods=['GET'])
@@ -4705,10 +4749,10 @@ def get_bingo_board():
         cursor = connection.cursor(dictionary=True)
 
         if event_id:
-            cursor.execute("SELECT id FROM bingo_boards WHERE event_id = %s", (event_id,))
+            cursor.execute("SELECT id, event_id FROM bingo_boards WHERE event_id = %s", (event_id,))
         else:
             cursor.execute("""
-                SELECT b.id FROM bingo_boards b
+                SELECT b.id, b.event_id FROM bingo_boards b
                 JOIN bingo_events e ON b.event_id = e.id
                 WHERE e.is_active = 1 LIMIT 1
             """)
@@ -4734,7 +4778,8 @@ def get_bingo_board():
             ORDER BY t.position;
         """
         cursor.execute(tile_query, (board_id,))
-        return jsonify(_add_boss_pictures(cursor, cursor.fetchall()))
+        tiles = _add_boss_pictures(cursor, cursor.fetchall())
+        return jsonify(_without_secrets(tiles, 'tile_id', _shown_tiles(cursor, board_result['event_id'])))
 
     except mysql.connector.Error as err:
         print(f"Error fetching bingo board: {err}")
@@ -4814,7 +4859,9 @@ def get_bingo_tileitems():
             query = "SELECT id, eventId, dropName, tileId FROM bingo_tile_items;"
             cursor.execute(query)
         data = cursor.fetchall()
-        return jsonify(data)
+        shown = {event: _shown_tiles(cursor, event) for event in {row['eventId'] for row in data}}
+        return jsonify([row for row in data
+                        if shown[row['eventId']] is None or row['tileId'] in shown[row['eventId']]])
     except mysql.connector.Error as err:
         print(f"Error fetching tile items: {err}")
         return jsonify({"error": str(err)}), 500
@@ -5378,7 +5425,7 @@ def get_board_details(event_id):
         for tile in tiles:
             tile['items'] = items_map.get(tile['id'], [])
 
-        return jsonify(tiles)
+        return jsonify(_without_secrets(tiles, 'id', _shown_tiles(cursor, event_id)))
 
     except mysql.connector.Error as err:
         print(f"Error in get_board_details: {err}")
@@ -5492,9 +5539,15 @@ def update_bingo_board():
     board_type = data.get('boardType')
     grid_rows = data.get('gridRows')
     grid_cols = data.get('gridCols')
+    # Levels boards: a code word per level, the first one for Level 1. Left out = keep the saved ones.
+    codewords = data.get('codewords')
 
     if not event_id:
         return jsonify({"error": "Missing eventId"}), 400
+
+    if codewords is not None and not (isinstance(codewords, list) and len(codewords) <= MAX_LEVELS
+                                      and all(isinstance(w, str) and len(w) <= 100 for w in codewords)):
+        return jsonify({"error": "A code word can have 100 characters at most"}), 400
 
     if not tiles_data:
         return jsonify({"error": "Missing tiles data"}), 400
@@ -5505,6 +5558,8 @@ def update_bingo_board():
         cursor = connection.cursor()
 
         columns = _ensure_board_setting_columns(cursor)
+        if codewords is not None:
+            _ensure_codewords_table(cursor)  # before the changes: making a table commits them
         layout_columns = {'board_type', 'grid_rows', 'grid_cols'}
         if board_type == 'levels' and not layout_columns <= columns:
             return jsonify({"error": "bingo_boards is missing the Levels columns and the database "
@@ -5583,7 +5638,15 @@ def update_bingo_board():
                 (board_type, grid_rows, grid_cols, board_id)
             )
 
+        if codewords is not None:
+            cursor.execute("DELETE FROM bingo_level_codewords WHERE event_id = %s", (event_id,))
+            for level, word in enumerate(codewords, 1):
+                if word.strip():
+                    cursor.execute("INSERT INTO bingo_level_codewords (event_id, level, codeword) VALUES (%s, %s, %s)",
+                                   (event_id, level, word.strip()))
+
         connection.commit()
+        _plugin_bingo_cache.clear()
         return jsonify({
             "message": f"Board updated successfully. {tiles_inserted} tiles saved.",
             "tiles_count": tiles_inserted
@@ -5912,6 +5975,7 @@ def get_kc_snapshots():
 
 
 @app.route('/api/bingo/wom_troubleshoot', methods=['GET'])
+@bingo_admin_required
 def wom_troubleshoot():
     """
     Troubleshooting view: shows WiseOldMan competition/participants/KCs,
@@ -7003,8 +7067,8 @@ def _draft_member_rsn(cursor, event_id, user_id, rsn):
     """, (rsn, event_id, user_id))
 
 
-def _draft_may_edit():
-    """bingo_admin_required for the page itself, which asks every few seconds: remembered for a minute."""
+def _is_bingo_admin():
+    """bingo_admin_required for pages that ask often: remembered for a minute."""
     user = session.get('discord_user')
     if not user:
         return False
@@ -7026,7 +7090,7 @@ def get_draft():
     event_id = request.args.get('event_id', type=int)
     if not event_id:
         return jsonify({"error": "event_id required"}), 400
-    editor = _draft_may_edit()
+    editor = _is_bingo_admin()
     connection = None
     try:
         connection = mysql.connector.connect(**BINGO_DB_CONFIG)
@@ -7534,6 +7598,80 @@ def remove_level_override():
         if connection and connection.is_connected():
             cursor.close()
             connection.close()
+
+
+# --- LEVELS: code words ---
+# Every level can have its own code word, set in the Builder with the board. A team sees the
+# one of the level it is on, after logging in with Discord. So a picture with that code word
+# was taken after the team got there.
+def _ensure_codewords_table(cursor):
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS bingo_level_codewords (
+            event_id INT NOT NULL,
+            level INT NOT NULL,
+            codeword VARCHAR(100) NOT NULL,
+            PRIMARY KEY (event_id, level)
+        ) DEFAULT CHARSET=utf8mb4
+    """)
+
+
+def _get_codewords(event_id):
+    """{level: code word}, without the levels that have none."""
+    connection = mysql.connector.connect(**BINGO_DB_CONFIG)
+    try:
+        cursor = connection.cursor()
+        _ensure_codewords_table(cursor)
+        cursor.execute("SELECT level, codeword FROM bingo_level_codewords WHERE event_id = %s", (event_id,))
+        return dict(cursor.fetchall())
+    finally:
+        connection.close()
+
+
+@app.route('/api/bingo/codewords', methods=['GET'])
+@bingo_admin_required
+def get_level_codewords():
+    """All code words of ?event_id=, for the Builder."""
+    try:
+        return jsonify(_get_codewords(request.args.get('event_id', type=int)))
+    except mysql.connector.Error as err:
+        print(f"Error fetching code words: {err}")
+        return jsonify({"error": "Could not load the code words"}), 500
+
+
+@app.route('/api/bingo/my_codeword', methods=['GET'])
+def get_my_codeword():
+    """The code word of the level that the visitor's team is on. used = False when there is nothing to show."""
+    event_id = request.args.get('event_id', type=int)
+    try:
+        board = _cached_bingo(event_id) if event_id else None
+        start, end = (board['event']['start_date'], board['event']['end_date']) if board and board['levels'] else (None, None)
+        if not start or not end or not start <= datetime.datetime.utcnow() < end:
+            return jsonify({"used": False})
+        words = _get_codewords(event_id)
+        if not words:
+            return jsonify({"used": False})
+        if 'discord_user' not in session:
+            return jsonify({"used": True, "authenticated": False})
+
+        connection = mysql.connector.connect(**BINGO_DB_CONFIG)
+        try:
+            cursor = connection.cursor()
+            cursor.execute("""SELECT m.team_id FROM bingo_team_members m JOIN bingo_teams t ON t.id = m.team_id
+                              WHERE t.event_id = %s AND m.user_id = %s""", (event_id, session['discord_user']['id']))
+            team_ids = {row[0] for row in cursor.fetchall()}
+        finally:
+            connection.close()
+    except mysql.connector.Error as err:
+        print(f"Error fetching the code word of a team: {err}")
+        return jsonify({"error": "Could not load your code word"}), 500
+
+    team = next((t for t in board['teams'] if t['id'] in team_ids), None)
+    if not team:
+        return jsonify({"used": True, "authenticated": True, "team": None})
+    level = min(team['levelsDone'] + 1, board['rows'])
+    # A level without its own code word keeps the one before it
+    word = next((words[n] for n in range(level, 0, -1) if n in words), None)
+    return jsonify({"used": True, "authenticated": True, "team": team['name'], "level": level, "codeword": word})
 
 
 @app.route('/api/bingo/remove_bingo_flag', methods=['POST'])

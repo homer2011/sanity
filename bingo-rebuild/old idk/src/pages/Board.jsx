@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useEvent } from '../context/EventContext.jsx'
 import {
+  BOARD_LOGIN_URL,
   getBoard,
+  getMyCodeword,
   getTileItems,
   getTeams,
   getTeamMembers,
@@ -27,6 +29,7 @@ const TYPE_STYLES = {
   Unique: 'text-sn-cyan border-sn-cyan/40',
   KC: 'text-purple-400 border-purple-400/40',
   Points: 'text-emerald-400 border-emerald-400/40',
+  Set: 'text-sn-cyan border-sn-cyan/40',
 }
 
 function splitTask(subText) {
@@ -141,6 +144,50 @@ function LevelsBoard({ tiles, settings, state, teams, onTileClick }) {
   )
 }
 
+// The code word of the level your team is on. Only the server knows it, and it only
+// tells it to somebody who is logged in and in a team.
+function CodeWord({ eventId }) {
+  const [mine, setMine] = useState(null)
+  useEffect(() => {
+    let active = true
+    const load = () =>
+      getMyCodeword(eventId)
+        .then((m) => active && setMine(m))
+        .catch(() => {})
+    setMine(null)
+    if (!eventId) return undefined
+    load()
+    const timer = setInterval(load, 60 * 1000) // the team can reach the next level meanwhile
+    return () => {
+      active = false
+      clearInterval(timer)
+    }
+  }, [eventId])
+
+  if (!mine?.used) return null
+  return (
+    <div className="sn-card p-4 flex items-center justify-center gap-3 flex-wrap text-sm text-slate-300">
+      {!mine.authenticated ? (
+        <>
+          Log in to see your team&apos;s code word.
+          <a href={BOARD_LOGIN_URL} className="px-3 py-2 sn-btn text-sm">
+            Log in with Discord
+          </a>
+        </>
+      ) : !mine.team ? (
+        'You are not in a team of this bingo, so there is no code word for you.'
+      ) : mine.codeword ? (
+        <>
+          Code word of {mine.team} for Level {mine.level}:
+          <b className="text-lg text-sn-cyan select-all">{mine.codeword}</b>
+        </>
+      ) : (
+        `There is no code word for Level ${mine.level} yet.`
+      )}
+    </div>
+  )
+}
+
 export default function Board() {
   const { selectedEventId } = useEvent()
   const [tiles, setTiles] = useState([])
@@ -228,6 +275,8 @@ export default function Board() {
           </span>
         )}
       </div>
+
+      <CodeWord eventId={selectedEventId} />
 
       <div className="sn-card p-6">
         {state && tiles.length > 0 && (

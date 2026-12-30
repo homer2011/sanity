@@ -149,7 +149,8 @@ export default function Teams() {
         setDrops(d)
         setMapping(map)
         setMeta(bm)
-        setSelectedTeamId((prev) => prev ?? (t[0] ? t[0].id : null))
+        // Another bingo has other teams
+        setSelectedTeamId((prev) => (t.some((x) => x.id === prev) ? prev : t[0]?.id ?? null))
       })
       .catch((err) => active && setError(err.message || String(err)))
       .finally(() => active && setLoading(false))

@@ -12,7 +12,7 @@ export function HiddenLevel({ level, compact = false }) {
     >
       <span aria-hidden="true">🔒</span>
       <span className="font-display font-semibold text-slate-200">Level {level + 1}</span>
-      <span>Revealed when a team completes Level {level}</span>
+      <span>{level ? `Revealed when a team completes Level ${level}` : 'Revealed when the bingo starts'}</span>
     </div>
   )
 }
