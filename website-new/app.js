@@ -26,6 +26,11 @@ const bingoLinks = (id, live) => `<div class="row bingo-l"><a class="btn${live ?
 const land = new Intl.DisplayNames("en", { type: "region" });
 const nation = (u) => { const c = { UK: "GB" }[u?.nationality] || u?.nationality; return /^[A-Z]{2}$/.test(c || "") && c !== "AQ" ? c : ""; };
 const flag = (u) => { const c = nation(u); return c ? `<img class="flag" src="https://flagcdn.com/w40/${c.toLowerCase()}.png" alt="${esc(land.of(c))}" data-tip="${esc(land.of(c))}" loading="lazy" onerror="this.remove()">` : ""; };
+// The helmet of an ironman account, as in the game. RuneProfile says "Hardcore Ironman", WiseOldMan "hardcore"
+const iron = (type) => {
+  const t = String(type || "").toLowerCase().replace(/_/g, " "), k = t.replace(/ ?ironman$/, ""); if (!t || !/^(hardcore|ultimate|(hardcore |unranked )?group)?$/.test(k)) return "";
+  const n = k ? cap(k) + " ironman" : "Ironman"; return `<img class="iron" src="https://oldschool.runescape.wiki/images/${n.replace(/ /g, "_")}_chat_badge.png" alt="${n}" data-tip="${n}" onerror="this.remove()">`;
+};
 const seg = (items, on, attr, label) => `<div class="seg small" role="group" aria-label="${label}">${items.map(([k, n]) => `<button data-${attr}="${esc(k)}" aria-pressed="${String(on) === String(k)}">${n}</button>`).join("")}</div>`;
 const tabs = (items, on, base) => `<nav class="tabs" aria-label="Pages">${items.map(([k, n]) => `<a href="${base}/${k}" data-tab="${k}" ${k === on ? 'aria-current="page"' : ""}>${n}</a>`).join("")}</nav>`;
 const head = (t, p = "") => `<section class="head wrap"><h1>${t}</h1>${p ? `<p>${p}</p>` : ""}</section>`;
@@ -399,6 +404,8 @@ const PR_DRAW = { overview: pOver, drops: pDrops, points: pPoints, log: pLog, pb
 const perRsn = async (u, f) => { const r = await Promise.allSettled(u.rsns.map((n) => missing(f(n)).then((d) => d && { rsn: n, d }))); const ok = r.map((x) => x.value).filter(Boolean); if (!ok.length && r.some((x) => x.status === "rejected")) throw new Error("source down"); return ok; };
 const accounts = (u) => perRsn(u, rpAccount);
 const womOf = (u) => perRsn(u, (n) => wom("/players/" + enc(n)));
+// The type of an account. RuneProfile has it from the game itself. WiseOldMan has it from the hiscores, for those who are not on RuneProfile
+const typeOf = (n) => rpAccount(n).catch(() => null).then((d) => d?.full.accountType?.name || missing(wom("/players/" + enc(n))).then((p) => p?.type));
 const yearOf = (u) => { const y = new Date().getFullYear(), q = `startDate=${y}-01-01T00:00:00.000Z&endDate=${new Date(new Date().setUTCHours(24, 0, 0, 0)).toISOString()}`; return perRsn(u, (n) => wom(`/players/${enc(n)}/gained?${q}`)); };
 const bossRows = async (u) => {
   const [w, y] = await Promise.all([womOf(u), yearOf(u).catch(() => [])]), o = {}, e = (m) => o[m] ??= { m, kc: 0, h: 0, ykc: 0, yh: 0 };
@@ -420,7 +427,7 @@ function player(n, tab = "overview", ...rest) {
     <div class="wrap prof-in">
       <div class="prof-t"><h1 class="huge">${esc(u.displayName)}</h1><p class="rk">${flag(u)}${rankIcon(u.rank_name).replace("rk-i", "rk-i big-i")}${esc(cap(u.rank_name))}<span>${num(+u.points || 0)} points</span></p>
         <div class="roles" id="roles"></div><div id="goal"></div>
-        <dl class="kv"><div><dt>Account</dt><dd id="acc">${esc(u.rsns.join(", ")) || "Unknown"}</dd></div><div><dt>Joined</dt><dd>${date(Date.parse(u.joinDate))}</dd></div><div><dt>Total level</dt><dd id="lvl">-</dd></div><div><dt>Combat achievements</dt><dd id="ca">-</dd></div><div><dt>Clan diary</dt><dd>${+u.diaryPoints ? `${esc(u.flavourText || "")}, ${u.diaryPoints} points` : "Not started"}</dd></div></dl>
+        <dl class="kv"><div><dt>Account${u.rsns.length > 1 ? "s" : ""}</dt><dd>${u.rsns.map((n) => `<span class="nw" data-rsn="${esc(n)}">${esc(n)}</span>`).join(", ") || "Unknown"}</dd></div><div><dt>Joined</dt><dd>${date(Date.parse(u.joinDate))}</dd></div><div><dt>Total level</dt><dd id="lvl">-</dd></div><div><dt>Combat achievements</dt><dd id="ca">-</dd></div><div><dt>Clan diary</dt><dd>${+u.diaryPoints ? `${esc(u.flavourText || "")}, ${u.diaryPoints} points` : "Not started"}</dd></div></dl>
         <div class="row" id="ext"></div></div>
       <div class="model" ${u.rsns.length ? `data-model="${esc(u.rsns.join("|"))}"` : ""}><p class="model-note">Loading character</p><button class="model-pause" hidden></button></div>
     </div>
@@ -430,6 +437,7 @@ function player(n, tab = "overview", ...rest) {
     ${tabs(PR_TABS, tab, link(n)).replace("</nav>", `<span class="tab-n">${ava(u.displayName)}${esc(u.displayName)}</span></nav>`)}<div id="tab"></div>
   </div>`;
   avatars();
+  $$("[data-rsn]").forEach((e) => typeOf(e.dataset.rsn).then((t) => e.insertAdjacentHTML("afterbegin", iron(t))).catch(() => {}));
   const put = (id, p) => fill($(id), p, (v, el) => { if (v) el.innerHTML = v; }, "");
   put("#roles", api("/roleicons", 10).then(({ roles, members }) => roles.filter((r) => (members[u.displayName] || []).includes(r.id)).map((r) => `<img src="${esc(r.icon)}" alt="${esc(r.name)}" data-tip="${esc(r.name)}" onerror="this.remove()">`).join("")));
   put("#goal", api("/ranks", 60).then((x) => {
@@ -440,7 +448,7 @@ function player(n, tab = "overview", ...rest) {
   }));
   fill($("#ext"), accounts(u).then((l) => l.map((x) => ({ rsn: x.rsn, d: x.d.full }))), (l) => {
     const a = l[0]; if (!a) { $("#f3").textContent = "-"; return; }
-    $("#acc").textContent = `${a.d.accountType.name}: ${u.rsns.join(", ")}`; $("#lvl").textContent = num(Math.max(...l.map((x) => sum(x.d.skills, (s) => s.level)))); $("#ca").textContent = a.d.combatAchievementTierReached || "None yet";
+    $("#lvl").textContent = num(Math.max(...l.map((x) => sum(x.d.skills, (s) => s.level)))); $("#ca").textContent = a.d.combatAchievementTierReached || "None yet";
     const best = l.reduce((p, c) => c.d.collectionLog.obtained > p.d.collectionLog.obtained ? c : p), c = best.d.collectionLog;
     $("#f3").innerHTML = c.obtained ? `${num(c.obtained)}<small> of ${num(c.total)}</small>` : "-";
     $("#ext").innerHTML = `<a class="btn ghost" href="https://www.runeprofile.com/${enc(a.rsn)}" target="_blank" rel="noopener">Open on RuneProfile</a>`;
@@ -677,7 +685,7 @@ function pBosses(el, u) {
 
 /* Collection log. From RuneProfile, or the raid uniques from submitted drops when there is none. */
 async function logsOf(u) {
-  const l = (await accounts(u).catch(() => [])).map((x) => ({ rsn: x.rsn, log: x.d.full.collectionLog })).filter((x) => x.log?.obtained > 0);
+  const l = (await accounts(u).catch(() => [])).map((x) => ({ rsn: x.rsn, type: x.d.full.accountType?.name, log: x.d.full.collectionLog })).filter((x) => x.log?.obtained > 0);
   if (l.length) return l.sort((a, b) => b.log.obtained - a.log.obtained);
   const [m, mine] = await Promise.all([loadMatcher(), mineOf(u)]), pages = m.raids.map((r) => { const items = r.items.map((n) => ({ name: n, id: itemId(n), quantity: mine.filter((d) => raidItems(d.notes).has(n)).length })); return { name: r.name, counters: [], items, total: items.length, obtained: items.filter((i) => i.quantity).length }; });
   return [{ rsn: "", drops: true, log: { tabs: [{ name: "Raids", pages, total: sum(pages, (p) => p.total), obtained: sum(pages, (p) => p.obtained) }] } }];
@@ -691,7 +699,7 @@ function pLog(el, u, tab, page) {
       // Every clan drop of this page, or only those of the chosen item
       const seen = new Set(), D = !mine ? [] : (sel ? by[sel.name].map((d) => ({ d, i: sel })) : found.flatMap((f) => f.l.map((d) => ({ d, i: f.i }))).filter(({ d }) => !seen.has(d.id) && seen.add(d.id))).sort((a, b) => b.d.t - a.d.t);
       const cnt = (c) => c.type === "pb" && c.value ? pbTime(c.value) : num(c.value || 0);
-      el.innerHTML = `${logs.length > 1 ? seg(logs.map((x, i) => [i, esc(x.rsn)]), st.a, "a", "Account") : ""}${fromDrops ? `<p class="note">${esc(u.displayName)} has no collection log on RuneProfile yet, so this shows the raid items from submitted drops. To see the whole log here, open the collection log in the game with the RuneProfile plugin on.</p>` : ""}
+      el.innerHTML = `${logs.length > 1 ? seg(logs.map((x, i) => [i, iron(x.type) + esc(x.rsn)]), st.a, "a", "Account") : ""}${fromDrops ? `<p class="note">${esc(u.displayName)} has no collection log on RuneProfile yet, so this shows the raid items from submitted drops. To see the whole log here, open the collection log in the game with the RuneProfile plugin on.</p>` : ""}
       ${seg(log.tabs.map((t) => [t.name, `${esc(t.name)} ${t.obtained}/${t.total}`]), T.name, "t", "Section")}
       <select class="log-s" aria-label="Page">${T.pages.map((p) => `<option ${p === P ? "selected" : ""} value="${esc(p.name)}">${esc(p.name)}, ${p.obtained}/${p.total}</option>`).join("")}</select>
       <div class="log"><div class="log-l" role="group" aria-label="Pages">${T.pages.map((p) => `<button data-p="${esc(p.name)}" aria-pressed="${p === P}" class="${p.obtained === p.total ? "full" : p.obtained ? "" : "zero"}">${esc(p.name)}<span>${p.obtained}/${p.total}</span></button>`).join("")}</div>
@@ -783,7 +791,7 @@ function gameTimes(el, u) {
     if (!A.length) { el.innerHTML = l.length ? `<p class="note">RuneProfile has no times of ${esc(u.displayName)} yet.</p>` : `<p class="note">These times come from RuneProfile, and ${esc(u.displayName)} is not on it yet.</p>${u.rsns.length ? rpInvite(u.rsns, "How to show them here", "rp-pb") : ""}`; return; }
     const draw = () => {
       const f = A[at].d.full, P = f.personalBests || [], T = [...(f.personalBestTables || [])].sort((a, b) => pbInfo(a.page).i - pbInfo(b.page).i || a.page.localeCompare(b.page));
-      el.innerHTML = `${A.length > 1 ? seg(A.map((a, i) => [i, esc(a.rsn)]), at, "acc", "Account") : ""}<p class="note">The best times the game itself keeps, from RuneProfile. The team can be anybody, so there is no clan rank here.</p>
+      el.innerHTML = `${A.length > 1 ? seg(A.map((a, i) => [i, iron(a.d.full.accountType?.name) + esc(a.rsn)]), at, "acc", "Account") : ""}<p class="note">The best times the game itself keeps, from RuneProfile. The team can be anybody, so there is no clan rank here.</p>
         ${T.length ? `<div class="gt">${T.map((t) => `<section class="panel"><h2>${ico(bossIcon(snake(t.page)))}${esc(t.page)}</h2><table class="pb"><thead><tr><th></th>${t.columns.map((c) => `<th class="r">${esc(c || "Time")}</th>`).join("")}</tr></thead><tbody>${t.rows.map((r) => `<tr><td class="nw">${esc(gameSize(r.label))}</td>${r.seconds.map((s) => `<td class="r t ${s ? "" : "none"}">${s ? pbTime(s) : "-"}</td>`).join("")}</tr>`).join("")}</tbody></table></section>`).join("")}</div>` : ""}
         ${P.length ? `<ul class="gl">${P.map((p) => `<li>${ico(bossIcon(snake(p.page)))}<span>${esc(gameName(p))}</span><b>${pbTime(p.seconds)}</b></li>`).join("")}</ul>` : ""}`;
     };

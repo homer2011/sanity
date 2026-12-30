@@ -78,7 +78,7 @@ With `TEST_MODE=1` the bot starts as your own test bot, never as the live one.
    ```
 
 It should print `TEST MODE` first. The commands show up in your own server, and text commands start with `¤`.
-Without Backblaze keys pictures are not saved: they keep their Discord address, which stops working after a while.
+Without Cloudflare R2 keys pictures are not saved: they keep their Discord address, which stops working after a while.
 
 Some channel, role and emoji IDs are written in the code, and the channels in the test data are made up (table `channels`). So a part of the commands and the timed tasks only work in the clan's own server, and print an error in yours. Say in your pull request what you could not test.
 

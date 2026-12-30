@@ -2,7 +2,6 @@
 # py-cord and discord.py can not be installed together: both are called "discord".
 py-cord
 aiohttp
-b2sdk
 gspread
 matplotlib
 mysql-connector-python
