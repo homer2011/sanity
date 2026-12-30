@@ -16,6 +16,8 @@ import {
   getBossImages,
   getDropNames,
   getBossMapping,
+  getBossNames,
+  getRsnKc,
   getTeams,
   getTeamMembers,
   getUsersList,
@@ -41,11 +43,13 @@ import {
   massUpdateDropNames,
   syncDropNames,
   saveBossMapping,
+  saveBossNames,
   removeBingoFlag,
 } from '../api.js'
 import { Loading, ErrorBox } from '../components/Status.jsx'
 import ItemPicker from '../components/ItemPicker.jsx'
-import { buildItemPointsMap, buildNameToTeam, formatDate } from '../lib/bingo.js'
+import { buildItemPointsMap, buildNameToTeam, findUnlinked, formatDate } from '../lib/bingo.js'
+import { bossKey, bossName as oneName, namesToText, setBossNames, textToNames, uniqueBosses } from '../lib/bossNames.js'
 import {
   MAX_LEVELS,
   MAX_TILES_PER_LEVEL,
@@ -227,8 +231,8 @@ const NORMAL_LAYOUT = { type: 'normal', rows: 5, cols: 5 }
 
 function toBuilderTile(t) {
   return {
-    bossName: t.task_name ?? 'custom',
-    customBossName: t.task_name ?? '',
+    bossName: oneName(t.task_name) || 'custom',
+    customBossName: oneName(t.task_name),
     ...splitCombined(t.description),
     tileType: t.tileType ?? 'Unique',
     requirement: t.dropOrPointReq ?? 1,
@@ -287,12 +291,15 @@ function BoardTab({ selectedEventId, events, refreshEvents }) {
         getBossEhb(eventId),
         getBossItems(eventId),
       ])
-      const names = new Set()
-      images.forEach((i) => i.bossName && names.add(i.bossName))
-      ehb.forEach((e) => e.boss && names.add(e.boss))
-      items.forEach((i) => i.bossName && names.add(i.bossName))
-      details.forEach((t) => t.task_name && names.add(t.task_name))
-      setBossList(Array.from(names).sort())
+      // The tiles first: a name we don't know is listed the way it is on the board
+      setBossList(
+        uniqueBosses([
+          ...details.map((t) => t.task_name),
+          ...items.map((i) => i.bossName),
+          ...images.map((i) => i.bossName),
+          ...ehb.map((e) => e.boss),
+        ]),
+      )
       setBossImages(images)
       setBossItems(items)
       const settings = normalizeBoardSettings(rawSettings)
@@ -350,7 +357,7 @@ function BoardTab({ selectedEventId, events, refreshEvents }) {
     const toPayload = (t) => ({
       taskName: t.taskName,
       bossName: t.bossName,
-      customBossName: t.customBossName || '',
+      customBossName: oneName(t.customBossName),
       description: t.description,
       tileType: t.tileType,
       requirement: Number(t.requirement) || 1,
@@ -949,8 +956,14 @@ function BossImages({ bossImages, setBossImages }) {
     setMsg('')
     setErr('')
     try {
+      const name = oneName(bossName)
+      if (!name) throw new Error('Fill in the boss name.')
+      // One picture per boss: with two, the tile would be on the board twice
+      const same = bossImages.find((b) => b.id !== editingId && bossKey(b.bossName) === bossKey(name))
+      if (same && editingId) throw new Error(`${same.bossName} already has a picture. Edit that one.`)
+      const id = editingId ?? same?.id
       const res = await updateBossImage(
-        editingId ? { id: editingId, bossName, bossImageUrl: url } : { bossName, bossImageUrl: url },
+        id ? { id, bossName: name, bossImageUrl: url } : { bossName: name, bossImageUrl: url },
       )
       setMsg(res.message || 'Saved')
       setBossName('')
@@ -1327,6 +1340,128 @@ function AddMember({ users, onAdd }) {
   )
 }
 
+// ---------- BOSS NAMES ----------
+// Other names of a boss and groups of bosses, with a list of what isn't linked yet.
+function BossNames({ selectedEventId, version }) {
+  const [links, setLinks] = useState(null) // null: the server doesn't have them (yet)
+  const [others, setOthers] = useState('')
+  const [groupText, setGroupText] = useState('')
+  const [data, setData] = useState(null)
+  const [msg, setMsg] = useState('')
+  const [err, setErr] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  function show(list) {
+    setBossNames(list)
+    setLinks(list)
+    setOthers(namesToText(list, false))
+    setGroupText(namesToText(list, true))
+  }
+
+  useEffect(() => {
+    getBossNames()
+      .then(show)
+      .catch((e) => setErr(`Could not load the boss names: ${e.message || e}`))
+  }, [])
+
+  // Again after the rates or the mapping are saved
+  useEffect(() => {
+    let active = true
+    setData(null)
+    if (!selectedEventId) return undefined
+    Promise.all([getRsnKc(selectedEventId), getBoard(selectedEventId), getBossMapping(), getBossEhb(selectedEventId)])
+      .then(([kc, board, mapping, ehbList]) => active && setData({ kc, board, mapping, ehbList }))
+      .catch((e) => active && setErr(`Could not check the names: ${e.message || e}`))
+    return () => {
+      active = false
+    }
+  }, [selectedEventId, version])
+
+  // The names are kept outside React, so `links` is here to check again after saving
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const open = useMemo(() => data && findUnlinked(data), [data, links])
+
+  async function save() {
+    setMsg('')
+    setErr('')
+    setSaving(true)
+    try {
+      const r = await saveBossNames([...textToNames(others, false), ...textToNames(groupText, true)])
+      show(await getBossNames())
+      setMsg(r.message || 'Saved')
+    } catch (e) {
+      setErr(e.message || String(e))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const box = (label, hint, value, onChange) => (
+    <label className="block">
+      <span className="block text-sm font-medium text-slate-300">{label}</span>
+      <span className="block text-xs text-slate-400 mb-2">{hint}</span>
+      <textarea
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={!links || saving}
+        spellCheck={false}
+        className="w-full h-64 p-3 font-mono text-sm resize-y sn-field text-white"
+      />
+    </label>
+  )
+  const lists = open && [
+    ['Killed, but without an EHB rate (counts as 0 hours)', open.kills.map((k) => `${k.name} (${k.kills} kills)`)],
+    ['Bosses without an EHB rate', open.missing],
+    ['EHB rates that no WiseOldMan boss uses', open.rates],
+    ['Tiles without a boss', open.tiles],
+  ].filter(([, names]) => names.length)
+
+  return (
+    <div className="sn-card p-4">
+      <h2 className="sn-section-title mb-1">Boss names</h2>
+      <p className="text-xs text-slate-400 mb-4">For all bingos. Write our name, then =, then the names that go with it.</p>
+      <div className="space-y-3 mb-3">
+        <Banner type="error" text={err} />
+        <Banner type="success" text={msg} />
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {box('Other names for one boss', "Kree'arra = Kree arra, Arma", others, setOthers)}
+        {box('Groups (one tile, several bosses)', 'Slayer bosses = Cerberus, Kraken', groupText, setGroupText)}
+        <div>
+          <p className="text-sm font-medium text-slate-300">Not linked in this bingo</p>
+          <p className="text-xs text-slate-400 mb-2">Checked with what is saved.</p>
+          {!open && !err && <p className="text-sm text-slate-400">Checking...</p>}
+          {open && !data.ehbList.length && (
+            <p className="text-sm text-amber-400 mb-3">This bingo has no EHB rates yet.</p>
+          )}
+          {open && lists.length === 0 && data.ehbList.length > 0 && (
+            <p className="text-sm text-emerald-400">Everything is linked.</p>
+          )}
+          <div className="max-h-64 overflow-y-auto">
+            {open &&
+              data.ehbList.length + open.tiles.length > 0 &&
+              lists
+                .filter(([, names]) => data.ehbList.length || names === open.tiles)
+                .map(([title, names]) => (
+                  <div key={title} className="mb-3 text-sm">
+                    <p className="text-amber-400">{title}</p>
+                    <p className="text-slate-300 break-words">{names.join(', ')}</p>
+                  </div>
+                ))}
+          </div>
+        </div>
+      </div>
+      <button
+        onClick={save}
+        disabled={!links || saving}
+        className="mt-3 px-3 py-2 sn-btn sn-btn-emerald text-sm disabled:opacity-50"
+      >
+        {saving ? 'Saving...' : 'Save Boss Names'}
+      </button>
+    </div>
+  )
+}
+
 // ---------- ITEMS & EHB TAB ----------
 function ItemsTab({ selectedEventId }) {
   const [itemsText, setItemsText] = useState('')
@@ -1337,6 +1472,7 @@ function ItemsTab({ selectedEventId }) {
   const [err, setErr] = useState('')
   // Which bingo the texts belong to. Saving waits for it, so one bingo's list
   // can never end up in another one while switching.
+  const [saves, setSaves] = useState(0)
   const [loadedFor, setLoadedFor] = useState(null)
   const ready = loadedFor != null && loadedFor === selectedEventId
 
@@ -1377,6 +1513,7 @@ function ItemsTab({ selectedEventId }) {
     setErr('')
     try {
       await action()
+      setSaves((n) => n + 1)
     } catch (e) {
       setErr(e.message || String(e))
     }
@@ -1390,7 +1527,7 @@ function ItemsTab({ selectedEventId }) {
       .map((l) => {
         const [bossName, item, itemPoints, droprate, hoursToGetDrop] = l.split(',').map((s) => s.trim())
         return {
-          bossName: bossName || '',
+          bossName: oneName(bossName),
           item: item || '',
           itemPoints: Number(itemPoints) || 0,
           droprate: Number(droprate) || 0,
@@ -1465,7 +1602,7 @@ function ItemsTab({ selectedEventId }) {
         />
         <TextAreaCard
           title="Boss Mapping (WiseOldMan)"
-          hint="wom_metric, boss name"
+          hint="wom_metric, boss name. More of them can have the same boss name."
           value={mappingText}
           onChange={setMappingText}
           buttonLabel="Save Mapping"
@@ -1483,6 +1620,8 @@ function ItemsTab({ selectedEventId }) {
           })}
         />
       </div>
+
+      <BossNames selectedEventId={selectedEventId} version={saves} />
     </div>
   )
 }

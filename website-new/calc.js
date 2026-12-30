@@ -85,10 +85,17 @@ const eventList = () => api("/bingo/events", 5).then((l) => l.filter((e) => !TES
 // Finished events are saved in the archive folder, because working one out takes about 14 MB of data
 const eventData = (id) => globalThis.ARCHIVE?.[id] ? Promise.resolve(ARCHIVE[id]) : cached("event" + id, 5, () => buildEvent(id));
 
+// Boss names the bingo admins linked in the Builder: other names of one boss, and groups of bosses
+const letters = (n) => String(n ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().replace(/^the (?=.)/, "").replace(/ /g, "");
+function bossNames(links) {
+  const ours = Object.fromEntries(links.filter((l) => !+l.is_group).map((l) => [letters(l.other_name), letters(l.boss_name)])), key = (n) => ours[letters(n)] ?? letters(n);
+  const groups = links.filter((l) => +l.is_group).map((l) => [key(l.boss_name), key(l.other_name)]);
+  return { key, groupsOf: (n) => groups.filter((g) => g[1] === key(n)).map((g) => g[0]), inGroup: (n) => groups.filter((g) => g[0] === key(n)).map((g) => g[1]) };
+}
 async function buildEvent(id) {
   const q = "?event_id=" + id, info = (await eventList()).find((e) => e.id === id);
   if (!info) throw new Error("No event " + id);
-  const [, board0, set, ti, items, teams, members, snaps, rates, map, dr, all, comp] = await Promise.all([users(), api("/bingo/board_details/" + id), api("/bingo/board_settings/" + id), api("/bingo/tileitems" + q), api("/bingo/bossitems" + q), api("/bingo/teams" + q), api("/bingo/teammembers" + q), json(API + "/bingo/kc_snapshots" + q, 90), api("/bingo/bossehb" + q).then((l) => l.length ? l : api("/bingo/bossehb")), api("/bingo/boss_mapping"), api("/bingo/drops" + q), drops(), info.wom ? missing(wom("/competitions/" + info.wom)) : null]);
+  const [, board0, set, ti, items, teams, members, snaps, rates, map, dr, all, comp, links] = await Promise.all([users(), api("/bingo/board_details/" + id), api("/bingo/board_settings/" + id), api("/bingo/tileitems" + q), api("/bingo/bossitems" + q), api("/bingo/teams" + q), api("/bingo/teammembers" + q), json(API + "/bingo/kc_snapshots" + q, 90), api("/bingo/bossehb" + q).then((l) => l.length ? l : api("/bingo/bossehb")), api("/bingo/boss_mapping"), api("/bingo/drops" + q), drops(), info.wom ? missing(wom("/competitions/" + info.wom)) : null, api("/bingo/boss_names").catch(() => [])]);
   const start = comp ? Date.parse(comp.startsAt) : info.start, end = comp ? Date.parse(comp.endsAt) : info.end;
   const board = [...board0].sort((a, b) => a.position - b.position), at = Object.fromEntries(board.map((t, i) => [t.id, i])), subm = Object.fromEntries(all.map((d) => [d.id, d.t]));
   const byItem = {}; for (const i of items) byItem[normDrop(i.item)] = { ip: +i.itemPoints || 0, h: +i.hoursToGetDrop || 0, boss: i.bossName };
@@ -112,7 +119,9 @@ async function buildEvent(id) {
 
   // Hours from kills, with the rates of the bingo site
   const rate = {}; for (const r of rates) if (snake(r.boss)) rate[snake(r.boss)] = +r.ehb || 0;
-  const perHour = (m) => rate[m] ?? rate[snake(map.find((x) => normName(x.wom_metric) === normName(m))?.boss_name)] ?? 0;
+  const NM = bossNames(links), rate2 = {}; for (const r of rates) rate2[NM.key(r.boss)] ??= +r.ehb || 0;
+  const mapped = (m) => map.find((x) => normName(x.wom_metric) === normName(m))?.boss_name;
+  const perHour = (m) => rate[m] ?? rate[snake(mapped(m))] ?? [m, mapped(m)].filter(Boolean).map(NM.key).concat(NM.groupsOf(m)).map((k) => rate2[k]).find((x) => x != null) ?? 0;
   const fin = snaps.at(-1)?.kc || {}, over = snaps.length > 5;
   const hours = (kc) => { const o = Object.fromEntries(teams.map((t) => [t.id, 0])); for (const [r, row] of Object.entries(kc)) { const t = teamOf(r); if (t in o) for (const m in row) { const q2 = perHour(m); if (q2) o[t] += row[m] / q2; } } return o; };
   const STEP = 96, ts = over ? Array.from({ length: STEP + 1 }, (_, i) => start + (end - start) * i / STEP) : [end], series = Object.fromEntries(teams.map((t) => [t.id, []]));
@@ -134,7 +143,7 @@ async function buildEvent(id) {
 
   // Luck: hours at the boss, against the hours their drops normally take
   const kcAt = (t) => { let k = snaps[0]?.kc || {}; for (const x of snaps) { if (Date.parse(x.time) > t + 3e5) break; k = x.kc; } return k; };
-  const metrics = (b) => [...new Set([...map.filter((x) => normName(x.boss_name) === normName(b)).map((x) => x.wom_metric), ...(snake(b) === "delve" ? ["doom_of_mokhaiotl"] : []), snake(b)])];
+  const metrics = (b) => { const ks = [NM.key(b), ...NM.inGroup(b)]; return [...new Set([...map.filter((x) => normName(x.boss_name) === normName(b) || ks.includes(NM.key(x.boss_name)) || ks.includes(NM.key(x.wom_metric))).map((x) => x.wom_metric), ...(snake(b) === "delve" ? ["doom_of_mokhaiotl"] : []), snake(b)])]; };
   const luck = teams.map((t) => ({ team: t.id, rows: board.map((b, i) => {
     const fc = compl.find((c) => c.team === t.id && c.i === i), cut = over && fc ? fc.t : end + 36e5, kc = over && fc ? kcAt(cut) : fin, by = {};
     for (const x of ti) if (x.tileId === b.id) { const e = byItem[normDrop(x.dropName)]; if (e?.h) (by[e.boss] ??= new Set()).add(e.h + "|" + normDrop(x.dropName)); }
