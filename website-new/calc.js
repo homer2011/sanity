@@ -77,6 +77,36 @@ function nextRanks(u, ranks) {
   return { trial: c === 1, max: !up.length, points: p, diary: d && (!p || d.pointRequirement <= p.pointRequirement) ? d : null };
 }
 
+/* ---------- Rank changes ---------- */
+// In 2026 the clan added the ranks Member, Hero and Mythic, and the numbers of the other ranks moved up. Older changes keep their old number,
+// and the server reads that as a rank of today, which gives the wrong name. So the numbers are put right here:
+// - until 16 April: OLD_RANK. The titles that the clan gave in the game, saved on WiseOldMan, show which rank each number was
+// - until 1 May, when everybody got a new rank: Lowbob had the number of Member, and Noble had the number of Hero
+const RANKS_MOVED = Date.UTC(2026, 3, 16), RANKS_NEW = Date.UTC(2026, 4, 1, 16), OLD_RANK = { 3: 4, 4: 5, 5: 6, 6: 7, 7: 9, 8: 10, 9: 11, 10: 12 }, SWAPPED = { 3: 2, 8: 7 };
+// All rank changes, newest first. { n: member, a: number before, b: number after, was and to: their names }
+const rankLog = () => cached("ranklog", 10, async () => {
+  const page = (i) => json(`${API}/rankChanges?per_page=500&page=${i}`), [one, R] = await Promise.all([page(1), api("/ranks", 60).then(rows)]);
+  const rest = await Promise.all(Array.from({ length: Math.max(0, one.pagination.total_pages - 1) }, (_, i) => page(i + 2)));
+  const name = Object.fromEntries(R.map((r) => [r.id, r.name])), last = {}, L = [];
+  for (const c of [one, ...rest].flatMap((p) => p.data).sort((p, q) => Date.parse(p.actionDate) - Date.parse(q.actionDate))) {
+    const n = c.displayName, t = Date.parse(c.actionDate), q = last[n], key = c.rankId_before + ">" + c.rankId_after;
+    const right = (id, today) => (t < RANKS_MOVED ? OLD_RANK[id] : !today && SWAPPED[id]) || id;
+    const a = right(c.rankId_before, t > RANKS_NEW + 864e5 || q?.t > RANKS_NEW), b = right(c.rankId_after, t > RANKS_NEW);
+    // Pressing the button in Discord twice saved the same change twice. And a Lowbob who stayed Lowbob on 1 May has no change
+    if (a === b || q?.key === key && t - q.t < 864e5) continue;
+    L.push(last[n] = { n, t, a, b, key, was: name[a] || c.rank_before, to: name[b] || c.rank_after });
+  }
+  return L.reverse();
+});
+// The changes of one member, oldest first. A change that was undone within a week was a correction, so it is left out
+function rankSteps(log, name) {
+  const o = [];
+  for (const c of log.filter((c) => c.n === name).reverse()) {
+    const i = o.findLastIndex((q) => q.a === c.b && c.t - q.t < 7 * 864e5);
+    if (i < 0) o.push(c); else o.length = i;
+  }
+  return o;
+}
 /* ---------- Lines over time ---------- */
 // Points at every moment, counted back from today's total. The points log starts in October 2023
 function pointLine(u, log) {

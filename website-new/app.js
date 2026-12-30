@@ -18,7 +18,7 @@ const ico = (id, alt = "") => id ? `<img class="ico" src="https://static.runelit
 const out = '<svg class="out" viewBox="0 0 10 10" width="9" aria-hidden="true"><path d="M3 1h6v6M9 1 1 9" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
 const boss = (n, w, c = "boss") => `<img class="${c}" src="${art(n.replace(/ /g, "_") + ".png", w)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`;
 const bossM = (m, w, c = "") => BOSS_ART[m] ? boss(BOSS_ART[m], w, c) : ico(bossIcon(m));
-const rankIcon = (n) => `<img class="rk-i" src="${LIVE}/icons/${enc(String(n).toLowerCase())}.webp" alt="" onerror="this.remove()">`;
+const rankPic = (n) => `${LIVE}/icons/${enc(String(n).toLowerCase())}.webp`, rankIcon = (n) => `<img class="rk-i" src="${rankPic(n)}" alt="" onerror="this.remove()">`;
 const tierIcon = (i) => i ? `<img class="tier" src="${LIVE}/icons/diary${TIERS[i - 1].toLowerCase()}.png" alt="" onerror="this.remove()">` : "";
 const bingo = (page, id) => `${SITE}/bingo/${page}?event=${id}`;
 const bingoLinks = (id, live) => `<div class="row bingo-l"><a class="btn${live ? "" : " ghost"}" href="${bingo("board", id)}">Bingo board</a><a class="btn ghost" href="${bingo("drops", id)}">Drop log</a><a class="btn ghost" href="${bingo("info", id)}">Point values</a></div>`;
@@ -496,42 +496,49 @@ function dateTicks(a, b, n) {
   return o;
 }
 /* pts: [{ t, v }], oldest first. step: a number stays the same until the next change. marks: dashed lines with a name, such as the next rank.
-   dots: times you can click, which calls on(dot). now: the dot that is chosen. */
-function lineChart(box, { pts, from, to, fmt, axis = fmt, clock, step, marks = [], dots = [], now, on, tips, say }) {
+   dots: times you can click, which calls on(dot). now: the dot that is chosen.
+   pins: [{ t, pic, n, sub }], small pictures in a row at the top, each with a line down to the graph. n and sub are the text you get by pointing at it. */
+function lineChart(box, { pts, from, to, fmt, axis = fmt, clock, step, marks = [], dots = [], pins = [], now, on, tips, say }) {
   const a = Math.max(from, pts[0].t), at = (t) => { let i = pts.length - 1; while (i && pts[i].t > t) i--; const p = pts[i], q = pts[i + 1]; return step || !q || p.t > t ? p.v : p.v + (q.v - p.v) * (t - p.t) / (q.t - p.t); };
   const P = [{ t: a, v: at(a) }, ...pts.filter((p) => p.t > a && p.t < to), { t: to, v: at(to) }], V = [...P, ...dots].map((p) => p.v);
   let lo = V.reduce((x, y) => Math.min(x, y)), hi = V.reduce((x, y) => Math.max(x, y)); if (hi - lo < 1) { lo = Math.max(0, lo - 1); hi++; }
   // A mark far outside the line would press the line flat, so it is left out
   const span = hi - lo, M = marks.filter((m) => m.v > lo - span * .8 && m.v < hi + span * 1.5);
   for (const m of M) { lo = Math.min(lo, m.v); hi = Math.max(hi, m.v); }
-  const gap = niceGap(hi - lo, 4, clock), y0 = Math.floor(lo / gap) * gap, y1 = Math.ceil(hi / gap) * gap, H = 300, L = 56, R = 16, T = 22, B = 28;
+  const gap = niceGap(hi - lo, 4, clock), y0 = Math.floor(lo / gap) * gap, y1 = Math.ceil(hi / gap) * gap, H = 300, L = 56, R = 16, T = pins.length ? 44 : 22, B = 28;
   const draw = () => {
     if (!box.isConnected) return ro.disconnect();
     const w = box.clientWidth; if (!w) return;
-    const x = (t) => L + (w - L - R) * (t - from) / (to - from), y = (v) => T + (H - T - B) * (1 - (v - y0) / (y1 - y0)), f = (n) => n.toFixed(1), taken = [];
-    // The name of a mark goes where the line does not run through it: above or below the mark, right or left
+    const x = (t) => L + (w - L - R) * (t - from) / (to - from), y = (v) => T + (H - T - B) * (1 - (v - y0) / (y1 - y0)), f = (n) => n.toFixed(1), taken = [], G = [];
+    // Of pins that would overlap only the last one is drawn. Its text names them all
+    for (const p of [...pins].sort((p, q) => q.t - p.t)) { const g = G.at(-1); if (g && g.x - x(p.t) < 26) g.l.unshift(p); else G.push({ x: x(p.t), t: p.t, v: at(p.t), l: [p] }); }
+    // The name of a mark goes where nothing runs through it: above or below the mark, right or left. The line of a pin is the least bad
     const named = (m) => {
       const my = y(m.v), wide = m.n.length * 7 + 8, spots = [[1, my - 7], [1, my + 16], [0, my - 7], [0, my + 16]].filter(([, b]) => b > T - 6 && b < H - B - 2);
-      const free = ([r, b]) => { const x0 = r ? w - R - wide : L, t0 = from + (x0 - L) / (w - L - R) * (to - from), t1 = from + (x0 + wide - L) / (w - L - R) * (to - from), Y = [...P.filter((p) => p.t > t0 && p.t < t1).map((p) => p.v), ...(t1 > a ? [at(Math.max(a, t0)), at(t1)] : [])].map(y); return (!Y.length || Math.max(...Y) < b - 14 || Math.min(...Y) > b + 5) && !taken.some((q) => q[0] === r && Math.abs(q[1] - b) < 16); };
-      const s = spots.find(free) || spots[0]; taken.push(s); return `<text x="${s[0] ? w - R - 2 : L + 4}" y="${f(s[1])}" text-anchor="${s[0] ? "end" : "start"}">${esc(m.n)}</text>`;
+      const left = (r) => r ? w - R - wide : L, free = ([r, b]) => { const x0 = left(r), t0 = from + (x0 - L) / (w - L - R) * (to - from), t1 = from + (x0 + wide - L) / (w - L - R) * (to - from), Y = [...P.filter((p) => p.t > t0 && p.t < t1).map((p) => p.v), ...(t1 > a ? [at(Math.max(a, t0)), at(t1)] : [])].map(y); return (!Y.length || Math.max(...Y) < b - 14 || Math.min(...Y) > b + 5) && !taken.some((q) => q[0] === r && Math.abs(q[1] - b) < 16); };
+      const F = spots.filter(free), s = F.find(([r, b]) => !G.some((g) => g.x > left(r) - 5 && g.x < left(r) + wide + 5 && y(g.v) > b - 14)) || F[0] || spots[0]; taken.push(s); return `<text class="on" x="${s[0] ? w - R - 2 : L + 4}" y="${f(s[1])}" text-anchor="${s[0] ? "end" : "start"}">${esc(m.n)}</text>`;
     };
     const line = P.map((p, i) => i ? (step ? `H${f(x(p.t))}V` : `L${f(x(p.t))} `) + f(y(p.v)) : `M${f(x(p.t))} ${f(y(p.v))}`).join("");
     box.innerHTML = `<svg width="${w}" height="${H}" role="img" aria-label="${esc(say)}">
       ${Array.from({ length: Math.round((y1 - y0) / gap) + 1 }, (_, i) => y0 + i * gap).map((v) => `<line x1="${L}" x2="${w - R}" y1="${f(y(v))}" y2="${f(y(v))}" class="grid"/><text x="${L - 9}" y="${f(y(v) + 4)}" text-anchor="end">${axis(v)}</text>`).join("")}
       ${dateTicks(from, to, w < 520 ? 4 : 7).filter(([t]) => x(t) < w - 24 && x(t) > L + 6).map(([t, n]) => `<text x="${f(x(t))}" y="${H - 8}" text-anchor="middle">${n}</text>`).join("")}
-      ${M.map((m) => `<line x1="${L}" x2="${w - R}" y1="${f(y(m.v))}" y2="${f(y(m.v))}" class="mark"/>${named(m)}`).join("")}
+      ${M.map((m) => `<line x1="${L}" x2="${w - R}" y1="${f(y(m.v))}" y2="${f(y(m.v))}" class="mark"/>`).join("")}${G.map((g) => `<line x1="${f(g.x)}" x2="${f(g.x)}" y1="27" y2="${f(y(g.v))}" class="pin"/>`).join("")}${M.map(named).join("")}
       ${dots.length ? "" : `<path d="${line}V${f(y(y0))}H${f(x(a))}Z" class="wash"/>`}<path d="${line}" class="line"/>
+      ${G.map((g) => `<circle cx="${f(g.x)}" cy="${f(y(g.v))}" r="4" class="d pb"/><image href="${esc(g.l.at(-1).pic)}" x="${f(g.x - 11)}" y="2" width="22" height="22" onerror="this.remove()"/>`).join("")}
       ${[...dots].sort((p, q) => p.pb - q.pb).map((d) => `<circle cx="${f(x(d.t))}" cy="${f(y(d.v))}" r="${d.pb ? 6 : 5}" class="${d.pb ? "d pb" : "d"}"/>`).join("")}${now ? `<circle cx="${f(x(now.t))}" cy="${f(y(now.v))}" r="10" class="now"/>` : ""}
       <line class="cross" y1="${T}" y2="${H - B}" hidden/><circle class="hot" r="${dots.length ? 10 : 5}" hidden/></svg>`;
     const s = $("svg", box), cr = $(".cross", s), h = $(".hot", s);
     const near = (e) => { const b = s.getBoundingClientRect(), px = e.clientX - b.left, py = e.clientY - b.top, far = (d) => Math.hypot(x(d.t) - px, y(d.v) - py), d = dots.reduce((p, q) => far(q) < far(p) ? q : p); return far(d) < 48 ? d : null; };
     s.onpointermove = (e) => {
       let d;
-      if (dots.length) { d = near(e); s.style.cursor = d ? "pointer" : ""; if (!d) return s.onpointerleave(); }
-      else { const t = Math.max(a, Math.min(to, from + (e.clientX - s.getBoundingClientRect().left - L) / (w - L - R) * (to - from))); d = { t, v: at(t) }; cr.removeAttribute("hidden"); cr.setAttribute("x1", x(t)); cr.setAttribute("x2", x(t)); }
-      h.removeAttribute("hidden"); h.setAttribute("cx", x(d.t)); h.setAttribute("cy", y(d.v)); showTip(tips ? tips(d) : `<b>${fmt(d.v)}</b><span>${date(d.t)}</span>`, e);
+      if (dots.length) { d = near(e); s.style.cursor = d ? "pointer" : ""; if (!d) return off(); }
+      else { const px = e.clientX - s.getBoundingClientRect().left, g = G.find((g) => Math.abs(g.x - px) < 13), t = g ? g.t : Math.max(a, Math.min(to, from + (px - L) / (w - L - R) * (to - from))); d = { t, v: at(t), g }; cr.removeAttribute("hidden"); cr.setAttribute("x1", x(t)); cr.setAttribute("x2", x(t)); }
+      h.removeAttribute("hidden"); h.setAttribute("cx", x(d.t)); h.setAttribute("cy", y(d.v)); showTip(tips ? tips(d) : `${(d.g?.l || []).map((p, i, l) => l.length > 1 ? `<span>${esc(p.n)}, ${date(p.t)}</span>` : `<b>${esc(p.n)}</b><span>${esc(p.sub)}</span>`).join("")}<b>${fmt(d.v)}</b><span>${date(d.t)}</span>`, e);
     };
-    s.onpointerleave = () => { cr.setAttribute("hidden", ""); h.setAttribute("hidden", ""); tip.hidden = true; };
+    const off = s.onpointercancel = () => { cr.setAttribute("hidden", ""); h.setAttribute("hidden", ""); tip.hidden = true; };
+    // A finger cannot point, so a tap shows the text too. It stays until you tap somewhere else or scroll
+    s.onpointerleave = (e) => { if (dots.length || e.pointerType !== "touch") off(); };
+    if (!dots.length) s.onpointerdown = s.onpointermove;
     if (dots.length) s.onclick = (e) => { const d = near(e); tip.hidden = true; if (d) on(d); };
   };
   const ro = new ResizeObserver(draw); ro.observe(box);
@@ -552,8 +559,8 @@ function pOver(el, u) {
 const GRAPH = { m: "points", r: "365" }, GM = { points: "Points", ehb: "EHB", collections_logged: "Collection log" }, GR = { 90: "90 days", 365: "1 year", all: "All time" }, UNIT = { points: "points", ehb: "EHB", collections_logged: "log slots" };
 async function graphData(u, m) {
   if (m === "points") {
-    const [l, r] = await Promise.all([points(), api("/ranks", 60).then(rows)]), mine = r.find((x) => +x.id === +u.rankId), next = nextRanks(u, r).points;
-    return { pts: pointLine(u, l), step: true, marks: [next, mine].filter((x) => +x?.pointRequirement).map((x) => ({ v: +x.pointRequirement, n: `${cap(x.name)} ${num(+x.pointRequirement)}` })), start: Date.parse(u.joinDate) < OLD_PB ? "Points from before October 2023 have no dates, so the line starts there." : "" };
+    const [l, r, c] = await Promise.all([points(), api("/ranks", 60).then(rows), rankLog().catch(() => [])]), mine = r.find((x) => +x.id === +u.rankId), next = nextRanks(u, r).points;
+    return { pts: pointLine(u, l), step: true, marks: [next, mine].filter((x) => +x?.pointRequirement).map((x) => ({ v: +x.pointRequirement, n: `${cap(x.name)} ${num(+x.pointRequirement)}` })), pins: rankSteps(c, u.displayName).map((x) => ({ t: x.t, pic: rankPic(x.to), n: `${x.b > x.a ? "Up" : "Down"} to ${cap(x.to)}`, sub: `From ${cap(x.was)}` })), start: Date.parse(u.joinDate) < OLD_PB ? "Points from before October 2023 have no dates, so the line starts there." : "" };
   }
   const l = (await Promise.all(u.rsns.map((n) => womLine(n, m)))).filter((x) => x.length);
   // Hours of main and alts are added up. A collection log belongs to one account, so that is the fullest one
@@ -562,11 +569,12 @@ async function graphData(u, m) {
 function pGraph(el, u) {
   const draw = () => {
     el.innerHTML = `<div class="sec-h"><h2>Progress</h2><div class="g-s">${seg(Object.entries(GM), GRAPH.m, "m", "What to show")}${seg(Object.entries(GR), GRAPH.r, "r", "Period")}</div></div><div class="g-b"></div>`;
-    fill($(".g-b", el), graphData(u, GRAPH.m), ({ pts, note, start, ...o }, x) => {
+    fill($(".g-b", el), graphData(u, GRAPH.m), ({ pts, note, start, pins = [], ...o }, x) => {
       if (pts.length < 2) { x.innerHTML = `<p class="note">${GRAPH.m === "points" ? "No points yet." : "WiseOldMan has no history for this member yet."}</p>`; return; }
-      const to = Date.now(), a = to - GRAPH.r * 864e5, whole = !(a > pts[0].t), from = whole ? pts[0].t : a, end = pts.at(-1).v, was = (pts.findLast((p) => p.t <= from) || pts[0]).v, up = Math.round(end - was), unit = UNIT[GRAPH.m], cut = GRAPH.m === "ehb" && pts.some((p, i) => i && p.t > from && p.v < pts[i - 1].v - 3);
-      x.innerHTML = `<p class="g-n"><b>${num(end)}</b> ${unit}<span>${up < 0 ? "-" : "+"}${num(Math.abs(up))} ${whole ? "since " + date(from) : "in " + GR[GRAPH.r]}</span></p><div class="chart"></div>${(note ||= whole && start) ? `<p class="faint">${note}${cut ? " A sudden drop means that WiseOldMan changed its rates." : ""}</p>` : ""}`;
-      lineChart($(".chart", x), { ...o, pts, from, to, fmt: (v) => `${num(v)} ${unit}`, axis: num, say: `${GM[GRAPH.m]} from ${date(from)} until today: from ${num(was)} to ${num(end)}.` });
+      const to = Date.now(), a = to - GRAPH.r * 864e5, whole = !(a > pts[0].t), from = whole ? pts[0].t : a, end = pts.at(-1).v, was = (pts.findLast((p) => p.t <= from) || pts[0]).v, up = Math.round(end - was), unit = UNIT[GRAPH.m], ups = pins.filter((p) => p.t >= from);
+      const notes = [note || whole && start, GRAPH.m === "ehb" && pts.some((p, i) => i && p.t > from && p.v < pts[i - 1].v - 3) && "A sudden drop means that WiseOldMan changed its rates.", ups.some((p) => p.t < RANKS_NEW) && "Until May 2026 a rank needed fewer points."].filter(Boolean).join(" ");
+      x.innerHTML = `<p class="g-n"><b>${num(end)}</b> ${unit}<span>${up < 0 ? "-" : "+"}${num(Math.abs(up))} ${whole ? "since " + date(from) : "in " + GR[GRAPH.r]}</span></p><div class="chart"></div>${notes ? `<p class="faint">${notes}</p>` : ""}`;
+      lineChart($(".chart", x), { ...o, pts, from, to, pins: ups, fmt: (v) => `${num(v)} ${unit}`, axis: num, say: `${GM[GRAPH.m]} from ${date(from)} until today: from ${num(was)} to ${num(end)}.${ups.length ? ` Rank changes: ${ups.map((p) => `${p.n} on ${date(p.t)}`).join(", ")}.` : ""}` });
     }, GRAPH.m === "points" ? "Loading all points. The first time takes a few seconds" : "Loading");
   };
   el.onclick = (e) => { const d = e.target.closest("button")?.dataset; if (!d?.m && !d?.r) return; const k = d.m ? "m" : "r"; GRAPH[k] = d[k]; draw(); $(`[data-${k}="${d[k]}"]`, el).focus({ preventScroll: true }); };
@@ -595,7 +603,7 @@ function pFeed(el, u) {
     drops: dropRows(u).then((l) => l.map((r) => ({ k: "drop", ...r }))),
     pbs: Promise.all([pbs(), api("/diarytimes", 60)]).then(([l, times]) => pbFeed(l, times, u.displayName)),
     points: pointsOf(u).then((l) => l.filter((p) => /^(carry|event|bingo|diary)$/.test(p.k))),
-    ranks: api("/rankChanges/all").then((l) => rows(l).filter((c) => c.displayName === u.displayName && c.rankId_after > c.rankId_before).map((c) => ({ k: "rank", t: Date.parse(c.actionDate), to: c.rank_after, was: c.rank_before }))),
+    ranks: rankLog().then((l) => rankSteps(l, u.displayName).filter((c) => c.b > c.a).map((c) => ({ k: "rank", ...c }))),
   };
   let wait = Object.keys(SRC).length;
   el.innerHTML = `<div class="sec-h"><h2>Activity</h2>${seg(Object.entries(LF).map(([k, [n]]) => [k, n]), st.f, "f", "Show")}</div><div></div>`;
@@ -828,7 +836,7 @@ function pActivity(el, u) {
     x.innerHTML = `<div class="months" role="img" aria-label="Points per month: ${ks.map((d, i) => monthY.format(d) + " " + num(v[i])).join(", ")}">${ks.map((d, i) => `<div data-tip="${monthY.format(d)}: ${num(v[i])} points"><b>${num(v[i])}</b><i style="height:${v[i] / mx * 140}px"></i>${month.format(d).slice(0, 3)}</div>`).join("")}</div>`;
   }, "Loading all points. The first time takes a few seconds");
   fill($("#a2"), Promise.all([api("/discordmsgssent"), api("/discordmsgssentmonthly"), api("/discordmsgssentyearly")]), (l, x) => { x.innerHTML = `<dl class="figs">${["Last 7 days", "Last month", "Last year"].map((n, i) => `<div><dt>${n}</dt><dd>${num(l[i].find((r) => r.displayName === u.displayName)?.messageCount || 0)}</dd></div>`).join("")}</dl>`; });
-  fill($("#a3"), api("/rankChanges/all"), (l, x) => { const r = rows(l).filter((c) => c.displayName === u.displayName); x.innerHTML = r.length ? `<ul class="hof">${r.slice(0, 15).map((c) => `<li><b>${rankIcon(c.rank_after)}${esc(cap(c.rank_after))}</b><span>from ${esc(cap(c.rank_before))}, ${date(Date.parse(c.actionDate))}</span></li>`).join("")}</ul>` : '<p class="note">No rank changes saved.</p>'; });
+  fill($("#a3"), rankLog(), (l, x) => { const r = rankSteps(l, u.displayName).reverse(); x.innerHTML = r.length ? `<ul class="hof">${r.slice(0, 15).map((c) => `<li><b>${rankIcon(c.to)}${esc(cap(c.to))}</b><span>from ${esc(cap(c.was))}, ${date(c.t)}</span></li>`).join("")}</ul>` : '<p class="note">No rank changes saved.</p>'; });
 }
 
 /* ---------- Diary ---------- */
@@ -924,7 +932,7 @@ const CL_DRAW = {
   }, BIG),
   pbs: (el) => fill(el, pbs(), (all) => grid(el, { rows: all, find: (p) => [pbInfo(p.b).n, size(p.n), ...p.who].join(" "), per: 30, unit: "PB", cls: "pb z", cols: [{ h: "Boss", v: (p) => ico(bossIcon(pbInfo(p.b).m)) + esc(pbInfo(p.b).n), s: (p) => pbInfo(p.b).n }, { h: "Team", v: (p) => size(p.n), s: (p) => p.n, c: "nw" }, { h: "Time", v: (p) => pbTime(p.s), s: (p) => p.s, c: "r t" }, { h: "Members", v: (p) => p.who.map(who).join(", ") }, { h: "Date", v: (p) => date(p.t), s: (p) => p.t, c: "nw hide-s" }, { h: "Proof", v: (p) => shot(p.img) }] })),
   points: (el) => fill(el, points(), (all) => grid(el, { rows: all, find: (p) => p.n + " " + p.note, per: 30, unit: "row", cols: [{ h: "Member", v: (p) => who(p.n) }, { h: "Points", v: (p) => num(p.p), s: (p) => p.p, c: "r n" }, { h: "For", v: (p) => esc(p.note) }, { h: "Date", v: (p) => date(p.t), s: (p) => p.t, c: "nw" }, { h: "Drop", v: (p) => { if (SOURCES) return pointProof(p); NEED[p.id] = p; return `<span data-pt="${p.id}"></span>`; }, c: "nw hide-s" }] }), "Loading all points. The first time takes a few seconds"),
-  changes: (el) => fill(el, api("/rankChanges/all"), (l) => grid(el, { rows: rows(l), find: (r) => [r.displayName, r.rank_before, r.rank_after].join(" "), per: 30, unit: "change", cols: [{ h: "Member", v: (r) => who(r.displayName) }, { h: "From", v: (r) => rankIcon(r.rank_before) + esc(cap(r.rank_before)), c: "nw" }, { h: "To", v: (r) => rankIcon(r.rank_after) + esc(cap(r.rank_after)), c: "nw" }, { h: "Date", v: (r) => dayT.format(Date.parse(r.actionDate)) + " " + new Date(r.actionDate).getFullYear(), s: (r) => Date.parse(r.actionDate), c: "nw" }] })),
+  changes: (el) => fill(el, rankLog(), (l) => grid(el, { rows: l, find: (r) => [r.n, r.was, r.to].join(" "), per: 30, unit: "change", cols: [{ h: "Member", v: (r) => who(r.n) }, { h: "From", v: (r) => rankIcon(r.was) + esc(cap(r.was)), c: "nw" }, { h: "To", v: (r) => rankIcon(r.to) + esc(cap(r.to)), c: "nw" }, { h: "Date", v: (r) => dayT.format(r.t) + " " + new Date(r.t).getFullYear(), s: (r) => r.t, c: "nw" }] })),
   audit: (el) => fill(el, api("/auditlog/optimized?per_page=500"), (x) => grid(el, { rows: x.data, find: (r) => [r.displayName, r.affectedUserNames, r.name, r.actionNote].join(" "), per: 30, unit: "action", tools: `<span class="mu">The newest 500 of ${num(x.pagination.total)}</span>`, cols: [{ h: "Date", v: (r) => dayT.format(Date.parse(r.actionDate)), c: "nw" }, { h: "By", v: (r) => r.displayName ? who(r.displayName) : "" }, { h: "Action", v: (r) => esc(cap((r.name || "").replace(/_/g, " "))), c: "nw" }, { h: "Members", v: (r) => list(r.affectedUserNames).map(who).join(", ") }, { h: "Note", v: (r) => esc(r.actionNote), c: "hide-s" }] })),
   checklist: (el) => fill(el, api("/checklists", 60), (x) => {
     const L = rows(x), MARK = [["na", "N/A"], ["good", "✅"], ["bad", "❌"]]; let c = null, st = {};
@@ -953,6 +961,7 @@ const CL_DRAW = {
 /* ---------- Header, tips, routes ---------- */
 function showTip(html, e) { tip.innerHTML = html; tip.hidden = false; const r = tip.getBoundingClientRect(); tip.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, e.clientX + 14)) + "px"; tip.style.top = Math.max(8, e.clientY - r.height - 12) + "px"; }
 document.addEventListener("pointermove", (e) => { const t = e.target.closest?.("[data-tip]"); if (t) showTip(esc(t.dataset.tip), e); else if (!e.target.closest?.(".chart")) tip.hidden = true; });
+document.addEventListener("pointerdown", (e) => { if (e.target.closest(".chart")) return; tip.hidden = true; for (const x of document.querySelectorAll(".chart .cross, .chart .hot")) x.setAttribute("hidden", ""); });
 document.addEventListener("focusin", (e) => { const t = e.target.closest("[data-tip]"); if (t) { const r = t.getBoundingClientRect(); showTip(esc(t.dataset.tip), { clientX: r.left, clientY: r.top }); } });
 const nav = $("#nav"), burger = $(".burger"), sub = $(".sub"), subB = $("button", sub), find = $("#find"), flist = $(".find-list");
 const shut = () => { sub.classList.remove("open"); subB.setAttribute("aria-expanded", false); flist.hidden = true; tip.hidden = true; };

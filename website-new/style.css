@@ -263,6 +263,7 @@ select, .in { min-height: 44px; padding: 0 .9rem; background: var(--pan2); color
 
 /* Lines over time */
 .chart .line { fill: none; stroke: var(--ac); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; } .chart .wash { fill: var(--ac); opacity: .1; } .chart .mark { stroke: var(--mu); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.chart .pin { stroke: var(--mu); opacity: .55; } .chart .on { stroke: var(--pan); stroke-width: 5; stroke-linejoin: round; paint-order: stroke; }
 .chart .d { fill: var(--fa); stroke: var(--pan); stroke-width: 2; } .chart .d.pb { fill: var(--ac); } .chart .now, .chart .hot { fill: none; stroke: var(--tx); stroke-width: 2; pointer-events: none; }
 .lg { display: inline-block; width: 10px; height: 10px; margin-right: .45rem; border-radius: 50%; background: var(--fa); } .lg.pb { width: 12px; height: 12px; background: var(--ac); }
 
