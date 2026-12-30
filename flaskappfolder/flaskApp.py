@@ -1,6 +1,8 @@
+import base64
 import gzip
 import os
 import re
+import struct
 import time
 import threading
 import datetime
@@ -77,6 +79,13 @@ BINGO_DB_CONFIG = {
 TEAM_IMAGE_DIR = os.path.join(current_dir, 'uploads', 'team_images')
 ALLOWED_IMAGE_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'webp'}
 MAX_UPLOAD_SIZE = 5 * 1024 * 1024  # 5 MB
+
+# --- TEAM ICONS ---
+# The tiny picture next to a player's rank in the game's chat. The Builder makes it, the RuneLite plugin shows it.
+# The same sizes are in teamIcons.js of the bingo site and in ClanWebsite.java of the plugin.
+TEAM_ICON_WIDTH = 19
+TEAM_ICON_HEIGHT = 13
+TEAM_ICON_MAX_BYTES = 4096
 
 
 # --- WISEOLDMAN KC SYNC ---
@@ -3519,6 +3528,7 @@ def _load_plugin_bingo(event_id):
                     WHERE t.event_id = %s""", event_id),
             _fetch_bingo_drops(event_id),
             overrides)
+        scored['icons'] = _get_team_icons(cursor, event_id)
         scored['event'] = event
         scored['events'] = [{'id': e['id'], 'name': e['name']} for e in events]
         return scored
@@ -3546,12 +3556,12 @@ def _answer_plugin_bingo(answer):
 def get_plugin_bingo():
     """The board and every team's progress, read by the Sanity Submissions RuneLite plugin.
     Use ?event_id= for a specific bingo, defaults to the one that is running or was last."""
-    return _answer_plugin_bingo(lambda board: board)
+    return _answer_plugin_bingo(lambda board: {key: part for key, part in board.items() if key != 'icons'})
 
 
 @app.route('/api/plugin/bingo/teams', methods=['GET'])
 def get_plugin_bingo_teams():
-    """Only the teams, their players and their finished tiles. The plugin asks for this every minute during
+    """Only the teams, their icons, their players and their finished tiles. The plugin asks for this every minute during
     a bingo, and the whole board is too big for that. Same ?event_id= as above."""
     return _answer_plugin_bingo(_plugin_bingo_teams)
 
@@ -3564,7 +3574,7 @@ def _plugin_bingo_teams(board):
         'id': board['event']['id'], 'tileCount': board['tileCount'],
         # The plugin gives every team a colour by this order, so not by who is ahead
         'teams': [{
-            'id': team['id'], 'name': team['name'], 'names': team['names'],
+            'id': team['id'], 'name': team['name'], 'icon': board['icons'].get(team['id']), 'names': team['names'],
             'levelsDone': team['levelsDone'],
             'done': [{'id': t['id'], 'name': t['name']} for t in board['tiles'] if is_done(t, team)],
         } for team in sorted(board['teams'], key=lambda team: team['id'])],
@@ -6359,6 +6369,8 @@ def delete_team():
     try:
         connection = mysql.connector.connect(**BINGO_DB_CONFIG)
         cursor = connection.cursor()
+        _ensure_team_icons_table(cursor)
+        cursor.execute("DELETE FROM bingo_team_icons WHERE team_id = %s", (data['team_id'],))
         cursor.execute("DELETE FROM bingo_team_members WHERE team_id = %s", (data['team_id'],))
         cursor.execute("DELETE FROM bingo_teams WHERE id = %s", (data['team_id'],))
         connection.commit()
@@ -6406,6 +6418,97 @@ def update_team():
     except mysql.connector.Error as err:
         if connection: connection.rollback()
         return jsonify({"error": str(err)}), 500
+    finally:
+        if connection and connection.is_connected():
+            cursor.close()
+            connection.close()
+
+
+def _ensure_team_icons_table(cursor):
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS bingo_team_icons (
+            team_id INT NOT NULL PRIMARY KEY,
+            icon TEXT NOT NULL
+        )
+    """)
+
+
+def _get_team_icons(cursor, event_id):
+    """{team id: PNG as base64}. Teams without one get a flag from the plugin. Never stops the rest of the bingo."""
+    try:
+        _ensure_team_icons_table(cursor)
+        cursor.execute("""SELECT i.team_id, i.icon FROM bingo_team_icons i
+                          JOIN bingo_teams t ON t.id = i.team_id WHERE t.event_id = %s""", (event_id,))
+        return {row['team_id']: row['icon'] for row in cursor.fetchall()}
+    except mysql.connector.Error as err:
+        print(f"Error fetching team icons: {err}")
+        return {}
+
+
+def _is_team_icon(icon):
+    """Whether this is a PNG as base64 that fits in the chat"""
+    if not isinstance(icon, str) or len(icon) > TEAM_ICON_MAX_BYTES * 4 // 3 + 4:
+        return False
+    try:
+        png = base64.b64decode(icon, validate=True)
+    except ValueError:
+        return False
+    if len(png) < 24 or not png.startswith(b'\x89PNG\r\n\x1a\n') or png[12:16] != b'IHDR':
+        return False
+    width, height = struct.unpack('>II', png[16:24])
+    return 0 < width <= TEAM_ICON_WIDTH and 0 < height <= TEAM_ICON_HEIGHT
+
+
+@app.route('/api/bingo/team_icons', methods=['GET'])
+def get_team_icons():
+    event_id = request.args.get('event_id', type=int)
+    if not event_id:
+        return jsonify({"error": "event_id required"}), 400
+    connection = None
+    try:
+        connection = mysql.connector.connect(**BINGO_DB_CONFIG)
+        cursor = connection.cursor(dictionary=True)
+        return jsonify(_get_team_icons(cursor, event_id))
+    except mysql.connector.Error as err:
+        print(f"Error fetching team icons: {err}")
+        return jsonify({"error": "Could not load the team icons"}), 500
+    finally:
+        if connection and connection.is_connected():
+            cursor.close()
+            connection.close()
+
+
+@app.route('/api/bingo/save_team_icon', methods=['POST'])
+@bingo_admin_required
+def save_team_icon():
+    """Body: {team_id, icon}. icon is a PNG as base64, or null for the flag."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or type(data.get('team_id')) is not int or 'icon' not in data:
+        return jsonify({"error": "team_id and icon required"}), 400
+    team_id, icon = data['team_id'], data['icon']
+    if icon is not None and not _is_team_icon(icon):
+        return jsonify({"error": f"The icon has to be a PNG of at most {TEAM_ICON_WIDTH} by {TEAM_ICON_HEIGHT} pixels."}), 400
+
+    connection = None
+    try:
+        connection = mysql.connector.connect(**BINGO_DB_CONFIG)
+        cursor = connection.cursor(dictionary=True)
+        _ensure_team_icons_table(cursor)
+        cursor.execute("SELECT id FROM bingo_teams WHERE id = %s", (team_id,))
+        if not cursor.fetchone():
+            return jsonify({"error": "Team not found"}), 404
+        if icon is None:
+            cursor.execute("DELETE FROM bingo_team_icons WHERE team_id = %s", (team_id,))
+        else:
+            cursor.execute("REPLACE INTO bingo_team_icons (team_id, icon) VALUES (%s, %s)", (team_id, icon))
+        connection.commit()
+        _plugin_bingo_cache.clear()
+        return jsonify({"message": "Icon saved"}), 200
+    except mysql.connector.Error as err:
+        if connection:
+            connection.rollback()
+        print(f"Error saving a team icon: {err}")
+        return jsonify({"error": "Could not save the icon"}), 500
     finally:
         if connection and connection.is_connected():
             cursor.close()

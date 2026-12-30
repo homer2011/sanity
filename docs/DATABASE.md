@@ -194,6 +194,7 @@ erDiagram
     bingo_tiles ||--o{ bingo_tile_items : "tileId"
     bingo_tiles ||--o{ bingo_drop_assignments : "tile_id"
     bingo_teams ||--o{ bingo_team_members : "team_id"
+    bingo_teams ||--o| bingo_team_icons : "team_id"
 
     bingo_events {
         int id PK
@@ -233,6 +234,10 @@ erDiagram
         bigint captain_userid "sanity2.users"
         bigint cocaptain_userid "sanity2.users"
         varchar image_url
+    }
+    bingo_team_icons {
+        int team_id PK
+        text icon "PNG of at most 19 by 13 pixels, as base64"
     }
     bingo_team_members {
         int team_id FK
@@ -290,6 +295,7 @@ erDiagram
 - `bingo_boss_items` is the standard list of items and points. Every bingo gets its own copy in `bingo_event_items`, so old results do not change when the standard list does.
 - Tables without a link to an event: `bingo_bossImages` (picture per tile name), `bingo_boss_mapping` (WiseOldMan name to our boss name), `bingo_boss_names` (other names of a boss, or with `is_group` = 1 the bosses in a group such as Dagannoth Kings; the API makes and fills it the first time), `clog_item_aliases`, `clog_seeded_items` and `clog_rsn_kc` (collection log), `checklists`, `bingo_wom_sync_log`.
 - A team name (`bingo_teams.name`) can be used only once, also between events.
+- `bingo_team_icons`: the tiny picture the RuneLite plugin shows next to a player's rank, chosen in the Builder. Teams without a row get a flag. The API makes this table itself. `bingo_teams.image_url` is the big logo on the website.
 - `bingo_item_values` and `bingo_tile_completion` are only used by older API addresses.
 - `bingo_level_overrides`: drops an admin lets count on a Levels board although the level was still locked.
 

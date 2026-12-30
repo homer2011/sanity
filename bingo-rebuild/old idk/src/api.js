@@ -70,6 +70,10 @@ export const uploadTeamImage = (teamId, file) => {
   })
 }
 
+/** { team id: PNG as base64 }, without the teams that have a flag */
+export const getTeamIcons = (eventId) => get(`/bingo/team_icons?event_id=${eventId}`)
+export const saveTeamIcon = (data) => post('/bingo/save_team_icon', data)
+
 // --- Draft ---
 export const getDraft = (eventId) => get(`/bingo/draft?event_id=${eventId}`)
 export const importSignups = (data) => post('/bingo/draft/import', data)
