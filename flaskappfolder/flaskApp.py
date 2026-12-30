@@ -3672,6 +3672,27 @@ def get_rsn_kc():
             print("MySQL connection closed")
 
 
+def _user_ids(text):
+    """The user ids in a text like '123,456*'. The bot puts a * behind the id of a trial."""
+    return [part for part in (text or '').replace('*', '').replace(' ', '').split(',') if part.isdigit()]
+
+
+def _add_members(cursor, drops):
+    """Puts all members in member_names of drops, newest first. Somebody who was added to a drop with the Edit
+    button in Discord is only in submissions.participants, not in submission_participants."""
+    if not drops:
+        return
+    cursor.execute("SELECT userId, displayName FROM sanity2.users")
+    names = {str(user['userId']): user['displayName'] for user in cursor.fetchall()}
+    cursor.execute("SELECT Id, participants FROM sanity2.submissions WHERE Id BETWEEN %s AND %s",
+                   (drops[-1]['Id'], drops[0]['Id']))
+    participants = {row['Id']: row['participants'] for row in cursor.fetchall()}
+    for drop in drops:
+        members = drop['member_names'].split(', ') if drop.get('member_names') else []
+        members += [names[user_id] for user_id in _user_ids(participants.get(drop['Id'])) if user_id in names]
+        drop['member_names'] = ', '.join(dict.fromkeys(members)) or None
+
+
 @app.route('/api/auditlog', methods=['GET'])
 def get_auditlog():
     """
@@ -3715,7 +3736,7 @@ def get_auditlog():
                       FROM
                         sanity2.users
                       WHERE
-                        FIND_IN_SET(userId, a.affectedUsers) > 0
+                        FIND_IN_SET(userId, REPLACE(a.affectedUsers, '*', '')) > 0
                     )
                   END AS affectedUserNames,
                   a2.name,
@@ -3803,11 +3824,7 @@ def get_auditlog_optimized():
         audit_logs = cursor.fetchall()
 
         # Batch lookup for affected users
-        affected_user_ids = set()
-        for log in audit_logs:
-            if log.get('affectedUsers'):
-                ids = log['affectedUsers'].split(',')
-                affected_user_ids.update([uid.strip() for uid in ids if uid.strip()])
+        affected_user_ids = {uid for log in audit_logs for uid in _user_ids(log['affectedUsers'])}
 
         # Get all affected users in one query
         user_map = {}
@@ -3818,15 +3835,12 @@ def get_auditlog_optimized():
             users = cursor.fetchall()
             user_map = {str(u['userId']): u['displayName'] for u in users}
 
-        # Resolve affected user names
+        # Resolve affected user names. The website also saves other things in this column, like the number of
+        # a diary time or the name of a rank. Those are no members (a Discord id has 17 digits or more)
         for log in audit_logs:
-            if log.get('affectedUsers'):
-                user_ids = [uid.strip() for uid in log['affectedUsers'].split(',') if uid.strip()]
-                user_names = [user_map.get(uid, f'Unknown ({uid})') for uid in user_ids]
-                log['affectedUserNames'] = ', '.join(user_names)
-            else:
-                log['affectedUserNames'] = None
-            del log['affectedUsers']  # Remove raw data
+            user_names = [user_map.get(uid, f'Unknown ({uid})') for uid in _user_ids(log.pop('affectedUsers'))
+                          if uid in user_map or len(uid) >= 17]
+            log['affectedUserNames'] = ', '.join(user_names) or None
 
         # Get total count
         cursor.execute("SELECT COUNT(*) as total FROM sanity2.auditlogs")
@@ -3966,8 +3980,7 @@ def get_month_activity():
             SELECT s.Id, s.value, u.displayName
             FROM sanity2.submissions s
             JOIN sanity2.submissionstatus st ON st.id = s.status
-            JOIN sanity2.submission_participants sp ON sp.dropId = s.Id
-            JOIN sanity2.users u ON u.userId = sp.userId
+            JOIN sanity2.users u ON FIND_IN_SET(u.userId, REPLACE(s.participants, '*', ''))
             WHERE st.name = 'Approved' AND s.submittedDate >= %s AND s.submittedDate < %s
         """, (first_day, next_month))
         drops = _month_drops(cursor.fetchall())
@@ -4419,7 +4432,6 @@ def get_drops_limited_data():
             SELECT
                 s.Id,
                 submitter_u.displayName AS submitter,
-                GROUP_CONCAT(participant_u.displayName ORDER BY FIND_IN_SET(participant_u.userId, s.participants) SEPARATOR ', ') AS member_names,
                 s.notes,
                 s.value,
                 s2.name AS status_name,
@@ -4431,26 +4443,17 @@ def get_drops_limited_data():
             LEFT JOIN
                 sanity2.users submitter_u ON s.userId = submitter_u.userId
             LEFT JOIN
-                sanity2.users participant_u ON FIND_IN_SET(participant_u.userId, s.participants) > 0
-            LEFT JOIN
             	sanity2.users reviewer_u ON s.reviewedBy  = reviewer_u.userId
             LEFT JOIN
             	sanity2.submissionstatus s2 ON s.status = s2.id
             WHERE s.status IN (2,3,1,4)
-            GROUP BY
-                s.Id,
-                submitter_u.displayName,
-                s.notes,
-                s.value,
-                s.imageUrl,
-                s.reviewedDate,
-                s2.name
             ORDER BY
-            	Id DESC
+            	s.Id DESC
             limit 1000
         """
         cursor.execute(query)
         drops_data = cursor.fetchall()
+        _add_members(cursor, drops_data)
         return jsonify(drops_data)
 
     except mysql.connector.Error as err:
@@ -4522,6 +4525,7 @@ def get_drops_data():
 
         cursor.execute(query, (per_page, offset))
         drops_data = cursor.fetchall()
+        _add_members(cursor, drops_data)
 
         # 3. Get total count for pagination metadata
         count_query = "SELECT COUNT(*) as total FROM sanity2.submissions WHERE status IN (2,3,1,4)"

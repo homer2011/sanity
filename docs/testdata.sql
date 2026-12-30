@@ -153,6 +153,11 @@ ORDER BY t.n DESC;
 INSERT INTO submission_participants (dropId, userId)
 SELECT s.Id, u.userId FROM submissions s JOIN users u ON FIND_IN_SET(u.userId, s.participants) ORDER BY s.Id, u.userId;
 
+-- Like the bot does it: a * behind the ID of a trial. And the newest approved drop got somebody extra with
+-- the Edit button, who is then only in "participants"
+UPDATE submissions SET participants = REPLACE(participants, '9000000000000000012', '9000000000000000012*');
+UPDATE submissions SET participants = CONCAT(participants, ',9000000000000000008') WHERE Id = 297;
+
 -- Points: a start amount that fits the rank, then the share of every approved drop, then two events
 INSERT INTO pointtracker (userId, points, notes, date)
 SELECT u.userId, r.pointRequirement, 'Test start points', u.joinDate + INTERVAL 1 DAY FROM users u JOIN ranks r ON r.id = u.rankId WHERE r.pointRequirement > 0;
@@ -167,6 +172,8 @@ UPDATE users u JOIN (SELECT userId, SUM(points) AS total FROM pointtracker GROUP
 INSERT INTO auditlogs (userId, affectedUsers, actionType, actionNote, actionDate)
 SELECT 9000000000000000001, userId, 8, CONCAT('UPDATED ', userId, ' RANK from ', rankId - 1, ' to ', rankId), NOW() - INTERVAL rankId * 6 DAY
 FROM users WHERE rankId > 1;
+INSERT INTO auditlogs (userId, affectedUsers, actionType, actionNote, actionDate)
+SELECT reviewedBy, participants, 7, CONCAT(notes, ':', value), reviewedDate FROM submissions WHERE status = 2;
 
 -- ------------------------------------------------------------- personal bests
 
