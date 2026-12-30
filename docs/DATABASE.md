@@ -17,6 +17,7 @@ Load it on your own computer to get empty tables: [Your own copy](#your-own-copy
 - **New columns always go last.** The bot often reads rows by position (`select *`, then `row[3]`), so a column in the middle breaks it. That is why `users.alt2RSN` and `roles.bingoAdmin` are last.
 - **A member is a Discord ID** (`users.userId`, BIGINT). Names change, so never use them as a key. In JavaScript these IDs are too big for a number: keep them as text.
 - **Lists of members are text**: `submissions.participants` and `personalbests.members` hold user IDs with commas between them. Look in them with `FIND_IN_SET(u.userId, p.members)`.
+- **A trial has a `*` behind the ID** in `submissions.participants` and `auditlogs.affectedUsers`, so take that out first: `FIND_IN_SET(u.userId, REPLACE(s.participants, '*', ''))`. `submission_participants` has no `*`, but it misses members who were added to a drop with the Edit button in Discord.
 - **Writing to a new table in `sanity2` needs a `GRANT`** for the database user of the API. It can read every table, but in `sanity2` it can only write to tables that were granted one by one. In `sanitybingo` it can write and make tables.
 - Never put real rows in this repository: IDs, birthdays, messages and signup answers are private.
 
@@ -69,7 +70,7 @@ erDiagram
         bigint userId FK
         int typeId FK
         int status FK
-        varchar participants "user IDs with commas"
+        varchar participants "user IDs with commas, a * behind a trial"
         int value
         varchar imageUrl
         varchar notes "item name"
