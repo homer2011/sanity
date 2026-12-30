@@ -62,7 +62,7 @@ const users = () => api("/users", 10).then((all) => {
   if (RAW === all) return USERS;
   // "NonClannie" stands for people outside the clan in the drop log, so it is not a member
   const u = all.filter((x) => x.displayName !== "NonClannie"); RAW = all; USERS = u; NAMES = {};
-  for (const x of u) { x.rsns = [...new Set([x.mainRSN, x.altRSN, x.alt2RSN].map((n) => (n || "").trim()).filter((n) => n && !/^add alt|^none$|^n\/a$|^remove$|^no ironmen$/i.test(n)))]; NAMES[normName(x.displayName)] ??= x; }
+  for (const x of u) { x.rsns = [x.mainRSN, x.altRSN, x.alt2RSN].map((n) => (n || "").trim()).filter((n, i, l) => n && !/^add alt|^none$|^n\/a$|^remove$|^no ironmen$/i.test(n) && l.findIndex((o) => normName(o) === normName(n)) === i); NAMES[normName(x.displayName)] ??= x; }
   for (const i of [0, 1, 2]) for (const x of u) if (x.rsns[i]) NAMES[normName(x.rsns[i])] ??= x;
   return u;
 });
