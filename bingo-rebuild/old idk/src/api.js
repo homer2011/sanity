@@ -32,6 +32,7 @@ const post = (path, body) =>
 // again on every change, so this only decides what the builder page shows.
 export const getBuilderAccess = () => get('/bingo/access')
 export const LOGIN_URL = '/auth/login?next=builder'
+export const BOARD_LOGIN_URL = '/auth/login?next=board'
 export const LOGOUT_URL = '/auth/logout'
 
 // --- Events ---
@@ -45,6 +46,10 @@ export const getBoard = (eventId) =>
   get(`/bingo/board${eventId ? `?event_id=${eventId}` : ''}`)
 export const getBoardDetails = (eventId) => get(`/bingo/board_details/${eventId}`)
 export const getBoardSettings = (eventId) => get(`/bingo/board_settings/${eventId}`)
+// Code word per level: { 1: 'word', ... } for the Builder, and only the one of your
+// own team's level for players
+export const getCodewords = (eventId) => get(`/bingo/codewords?event_id=${eventId}`)
+export const getMyCodeword = (eventId) => get(`/bingo/my_codeword?event_id=${eventId}`)
 export const updateBoard = (data) => post('/bingo/update_board', data)
 export const copyBoard = (data) => post('/bingo/copy_board', data)
 

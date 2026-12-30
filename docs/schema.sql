@@ -717,6 +717,13 @@ CREATE TABLE `bingo_kc_snapshots` (
   KEY `idx_event_time` (`event_id`,`snapshot_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=latin1;
 
+CREATE TABLE `bingo_level_codewords` (
+  `event_id` int(11) NOT NULL,
+  `level` int(11) NOT NULL,
+  `codeword` varchar(100) NOT NULL,
+  PRIMARY KEY (`event_id`,`level`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE `bingo_level_overrides` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `event_id` int(11) NOT NULL,

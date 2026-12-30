@@ -1,6 +1,6 @@
 -- ============================================================================
--- Levels bingo. flaskApp.py adds these columns and creates this table on its
--- own the first time the board settings / level approvals are used. Only run
+-- Levels bingo. flaskApp.py adds these columns and creates these tables on its
+-- own the first time the board settings / level approvals / code words are used. Only run
 -- this by hand (as an admin MySQL user) if the API's database user is not
 -- allowed to ALTER or CREATE tables. An ALTER that fails with "Duplicate column
 -- name" means that column is already there: skip it.
@@ -27,3 +27,11 @@ CREATE TABLE IF NOT EXISTS `bingo_level_overrides` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_level_override` (`event_id`, `submission_id`)
 );
+
+-- The code word of every level (Builder > Board).
+CREATE TABLE IF NOT EXISTS `bingo_level_codewords` (
+  `event_id` INT NOT NULL,
+  `level` INT NOT NULL,
+  `codeword` VARCHAR(100) NOT NULL,
+  PRIMARY KEY (`event_id`, `level`)
+) DEFAULT CHARSET=utf8mb4;

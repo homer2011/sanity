@@ -239,11 +239,18 @@ async function buildEvent(id) {
   const person = (n) => userOf(n) || userOf(evName[normName(n)]);
   const teamOf = (n) => { const k = normName(n); if (womTeam[k]) return womTeam[k]; for (const r of person(n)?.rsns || []) if (womTeam[normName(r)]) return womTeam[normName(r)]; return site[k] || site[normName(person(n)?.displayName)]; };
 
+  // On a Levels board a drop only counts for the level a team is on, and the server knows which
+  const levels = set.board_type === "levels", lvOn = {}, had = new Set();
+  if (levels) for (const t of (await json(API + "/plugin/bingo" + q)).teams) for (const k in t.progress) for (const x of t.progress[k].drops) if (k in at) (lvOn[x.id] ??= []).push(at[k]);
+
   // Drops, and the tiles they count for
   const D = dr.map((d) => ({ d, t: subm[d.Id] ?? Date.parse(d.reviewedDate) })).filter((x) => x.t >= start && x.t <= end + 36e5).sort((a, b) => a.t - b.t).map(({ d, t }) => {
-    const k = normDrop(d.notes), on = [...new Set(ti.filter((x) => normDrop(x.dropName) === k && x.tileId in at).map((x) => at[x.tileId]))], ip = byItem[k]?.ip || 0;
-    const tp = sum(on, (i) => { const b = board[i], need = +b.dropOrPointReq || 1; return b.tileType === "Points" ? ip / need * b.points : b.tileType === "Unique" ? b.points / need : 0; });
-    return { t, team: teamOf(d.submitter), who: list(d.member_names), by: d.submitter, item: d.notes, icon: itemId(d.notes), tiles: on, ip, tp, url: /discord/.test(d.imageUrl) ? "" : d.imageUrl || "", id: d.Id, h: byItem[k]?.h || 0, v: +d.value || 0 };
+    const k = normDrop(d.notes), team = teamOf(d.submitter), ip = byItem[k]?.ip || 0;
+    let on = levels ? lvOn[d.Id] || [] : [...new Set(ti.filter((x) => normDrop(x.dropName) === k && x.tileId in at).map((x) => at[x.tileId]))];
+    // A Set tile takes every item once
+    on = on.filter((i) => { const s = [team, i, k].join("|"); return board[i].tileType !== "Set" || (!had.has(s) && had.add(s)); });
+    const tp = sum(on, (i) => { const b = board[i], need = +b.dropOrPointReq || 1; return b.tileType === "Points" ? ip / need * b.points : b.tileType === "KC" ? 0 : b.points / need; });
+    return { t, team, who: list(d.member_names), by: d.submitter, item: d.notes, icon: itemId(d.notes), tiles: on, ip, tp, url: /discord/.test(d.imageUrl) ? "" : d.imageUrl || "", id: d.Id, h: byItem[k]?.h || 0, v: +d.value || 0 };
   });
 
   // Hours from kills, with the rates of the bingo site
@@ -286,8 +293,8 @@ async function buildEvent(id) {
   const bosses = top(tot).map(([m, v]) => ({ m, h: r1(v.h), kc: v.kc })), per = {}; for (const d of D) { const h = Math.floor((d.t - start) / 36e5); per[h] = (per[h] || 0) + 1; }
   const busy = Object.entries(per).sort((a, b) => b[1] - a[1])[0], grind = Object.values(P).filter((p) => p.team).flatMap((p) => Object.entries(p.b).map(([m, v]) => ({ who: p.name, m, kc: v.kc, h: r1(v.h) }))).sort((a, b) => b.h - a.h)[0], most = [...players].sort((a, b) => b.nb - a.nb)[0], val = [...D].sort((a, b) => b.v - a.v)[0];
   return {
-    id, name: info.name, start, end, cols: +set.grid_cols || 5, levels: set.board_type === "levels", over, ts, series, teams: score, players, compl, luck,
-    tiles: board.map((b) => { const m = tileBoss(b.task_name); return { n: b.task_name, type: b.tileType, need: +b.dropOrPointReq || 1, pts: +b.points || 0, d: b.description, img: b.image_url || null, m, ic: (m && bossIcon(m)) || itemId((b.items || [])[0] || "") }; }),
+    id, name: info.name, start, end, cols: +set.grid_cols || 5, levels, over, ts, series, teams: score, players, compl, luck,
+    tiles: board.map((b) => { const m = tileBoss(b.task_name); return { n: b.hidden ? "Level " + Math.ceil(b.position / (+set.grid_cols || 5)) : b.task_name, type: b.tileType, need: +b.dropOrPointReq || 1, pts: +b.points || 0, d: b.hidden ? "Not revealed yet" : b.description, img: b.image_url || null, m, ic: (m && bossIcon(m)) || itemId((b.items || [])[0] || "") }; }),
     drops: D.map(({ tp, h, ...d }) => d), bosses: bosses.slice(0, 10), nBoss: bosses.length, totH: r1(sum(bosses, (b) => b.h)), totKc: sum(bosses, (b) => b.kc),
     fun: { busy: busy ? { h: +busy[0], n: busy[1] } : null, grind, most: most?.nb ? { who: most.name, n: most.nb } : null, first: compl[0], last: compl.at(-1), val: val ? { who: val.who, item: val.item, icon: val.icon, v: val.v, url: val.url } : null },
   };

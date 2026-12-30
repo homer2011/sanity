@@ -8,6 +8,11 @@
 // an admin approved the drop as an exception in the Builder (Drop Bingo tab).
 // An approved drop counts as soon as the team has unlocked its level.
 //
+// The same boss can be on several levels. A drop then goes to the tile that still
+// needs it, or else to the newest one, never to both. flaskApp.py counts the same
+// way (_score_bingo), so change the rules in both places. The server leaves out what
+// is on the levels nobody has reached (tile.hidden).
+//
 // Normal boards (5x5, everything visible) are untouched by this module:
 // computeLevelState() returns null and gateDrops() returns the drops as-is.
 
@@ -111,11 +116,13 @@ export function dropTime(d) {
 // are revealed. Returns null for Normal boards.
 //
 //   teams[teamId]  = { completed, completedAt[level], finished }
-//   dropInfo[Id]   = { teamId, counted, notCounted, waiting, approved }
+//   dropInfo[Id]   = { teamId, counted, notCounted, waiting, already, approved }
 //     counted    - tile ids the drop counts for
-//     notCounted - tiles it matched on a level the team hadn't unlocked yet
+//     notCounted - tiles it matched on a level the team hadn't unlocked yet,
+//                  when it didn't count for any other tile either
 //     waiting    - approved exception, waiting for the team to unlock the level
-//   revealed       = number of levels shown to everyone (1..rows)
+//     already    - Set tiles that had this item already
+//   revealed       = number of levels shown to everyone (0 before the start)
 export function computeLevelState({
   settings,
   board,
@@ -149,9 +156,10 @@ export function computeLevelState({
   })
 
   // Same progress rules as computeTeamTileProgress: a Unique tile counts drops,
-  // a Points tile sums item points, KC tiles get nothing from drops.
+  // a Set tile different items, a Points tile sums item points, KC tiles get
+  // nothing from drops.
   const gain = (tile, d) =>
-    tile.tileType === 'Unique'
+    tile.tileType === 'Unique' || tile.tileType === 'Set'
       ? 1
       : tile.tileType === 'Points'
         ? (itemPointsMap || {})[normDrop(d.notes)] || 0
@@ -172,19 +180,30 @@ export function computeLevelState({
     // Drops from players without a team never unlock anything.
     const canAdvance = teamId != null
     const raw = {}
+    const had = new Set() // items the Set tiles have
     const completedAt = []
     const pending = [] // approved exceptions waiting for their level
     let completed = 0
 
+    const isDone = (id) => (raw[id] || 0) >= required(tileById[id])
     const apply = (ids, d, info) => {
-      ids.forEach((id) => {
-        raw[id] = (raw[id] || 0) + gain(tileById[id], d)
-        info.counted.add(id)
+      const item = normDrop(d.notes)
+      const free = ids.filter((id) => {
         info.waiting.delete(id)
+        const again = tileById[id].tileType === 'Set' && had.has(`${id} ${item}`)
+        if (again) info.already.add(id)
+        return !again
+      })
+      const open = free.filter((id) => !isDone(id))
+      const newest = Math.max(...free.map((id) => levelOf[id]))
+      ;(open.length ? open : free.filter((id) => levelOf[id] === newest)).forEach((id) => {
+        raw[id] = (raw[id] || 0) + gain(tileById[id], d)
+        had.add(`${id} ${item}`)
+        info.counted.add(id)
       })
     }
     const levelDone = (level) =>
-      tilesByLevel[level].every((t) => (raw[idOf(t)] || 0) >= required(t))
+      tilesByLevel[level].every((t) => isDone(idOf(t)))
     // Complete every level that is now done, unlocking the next one. Approved
     // exceptions for a newly unlocked level count right away, which can
     // complete that level too.
@@ -211,6 +230,7 @@ export function computeLevelState({
         counted: new Set(),
         notCounted: new Set(),
         waiting: new Set(),
+        already: new Set(),
         approved: !!overrides?.has(Number(d.Id)),
       }
       const matched = tilesByItem[normDrop(d.notes)] || []
@@ -220,7 +240,7 @@ export function computeLevelState({
         if (info.approved && canAdvance) {
           locked.forEach((id) => info.waiting.add(id))
           pending.push({ drop: d, ids: locked, info })
-        } else {
+        } else if (!info.counted.size) {
           locked.forEach((id) => info.notCounted.add(id))
         }
       }
@@ -234,6 +254,8 @@ export function computeLevelState({
   }
 
   const best = Math.max(0, ...Object.values(teams).map((t) => t.completed))
+  // The server can be half a minute behind, and shows nothing before the start
+  const secret = tilesByLevel.findIndex((tiles) => tiles.some((t) => t.hidden))
   return {
     rows,
     cols,
@@ -241,7 +263,7 @@ export function computeLevelState({
     tilesByLevel,
     teams,
     dropInfo,
-    revealed: Math.min(rows, best + 1),
+    revealed: Math.min(secret === -1 ? rows : secret, best + 1),
   }
 }
 
