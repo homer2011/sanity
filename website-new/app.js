@@ -192,7 +192,7 @@ const PHOTO = `<section class="photo"><img src="${LIVE}/icons/homepage.png" alt=
 const PARADE = `<section class="parade" data-parade><div class="par-v"><a class="par-n" hidden></a></div>
   <div class="wrap par-t" hidden><div class="seg small par-p" role="group" aria-label="Background"></div><button class="par-s" hidden></button></div></section>`;
 function home() {
-  const [y, m, d] = bestMonth(), mn = month.format(d), rank = gained("ehb", y, m, 2);
+  const [y, m, d] = bestMonth(), mn = month.format(d), rank = gained("ehb", y, m);
   main.innerHTML = `<h1 class="vh">Sanity</h1><div id="next"></div>
   <div class="wrap duo"><div id="last"></div><div id="motm"></div></div>
   <section class="band"><div class="wrap cols"><section id="act"></section>
@@ -448,7 +448,7 @@ function player(n, tab = "overview", ...rest) {
     </div>
   </section>
   <div class="wrap body">
-    <dl class="figs wide"><div><dt>EHB, all time</dt><dd id="f1">-</dd></div><div><dt>EHB in ${new Date().getFullYear()}</dt><dd id="f2">-</dd></div><div><dt>Collection log</dt><dd id="f3">-</dd></div><div><dt>Clan drops</dt><dd id="f4">-</dd></div></dl>
+    <dl class="figs wide six"><div><dt>EHB, all time</dt><dd id="f1">-</dd></div><div><dt>EHB in ${new Date().getFullYear()}</dt><dd id="f2">-</dd></div><div><dt>EHB in ${month.format(new Date())}</dt><dd id="f5">-</dd></div><div><dt>Collection log</dt><dd id="f3">-</dd></div><div><dt>Clan drops</dt><dd id="f4">-</dd></div></dl>
     ${tabs(PR_TABS, tab, link(n)).replace("</nav>", `<span class="tab-n">${ava(u.displayName)}${esc(u.displayName)}</span></nav>`)}<div id="tab"></div>
   </div>`;
   avatars();
@@ -469,7 +469,10 @@ function player(n, tab = "overview", ...rest) {
     $("#ext").innerHTML = `<a class="btn ghost" href="https://www.runeprofile.com/${enc(a.rsn)}" target="_blank" rel="noopener">Open on RuneProfile</a>`;
   }, "");
   put("#f1", womOf(u).then((l) => l.length ? num(sum(l, (x) => x.d.ehb || 0)) : "-"));
-  put("#f2", yearOf(u).then((l) => l.length ? num(sum(l, (x) => Math.max(0, x.d.data.computed?.ehb?.value.gained || 0))) : "-"));
+  const gainedEhb = (l) => sum(l, (x) => Math.max(0, x.d.data.computed?.ehb?.value.gained || 0)), now = new Date();
+  put("#f2", yearOf(u).then((l) => l.length ? num(gainedEhb(l)) : "-"));
+  // With one decimal, like the list on the front page
+  put("#f5", perRsn(u, (n) => wom(`/players/${enc(n)}/gained?${monthRange(now.getUTCFullYear(), now.getUTCMonth())}`)).then((l) => l.length ? dec(gainedEhb(l)) : "-"));
   put("#f4", mineOf(u).then((l) => num(l.length)));
   // Behind the character: the boss this member hunted most outside the raids
   fill($("#bd"), bossRows(u).then((l) => { const b = l.find((x) => BOSS_ART[x.m] && !RAIDS.test(x.m)) || l.find((x) => BOSS_ART[x.m]); return b ? bossM(b.m, 900, "boss") : ""; }), (v, el) => { el.outerHTML = v; }, "");

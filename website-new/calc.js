@@ -127,10 +127,12 @@ function addLines(lines) {
 /* ---------- WiseOldMan ---------- */
 const enc = encodeURIComponent;
 const monthRange = (y, m) => { const a = new Date(Date.UTC(y, m, 1)), b = new Date(Math.min(Date.UTC(y, m + 1, 1), new Date().setUTCHours(24, 0, 0, 0))); return `startDate=${a.toISOString()}&endDate=${b.toISOString()}`; };
-// Gained by everybody in a month, main and alts together
-const gained = (metric, y, m, pages = 1) => Promise.all([users(), ...Array.from({ length: pages }, (_, i) => wom(`/groups/${GROUP}/gained?metric=${metric}&${monthRange(y, m)}&limit=50${i ? "&offset=" + i * 50 : ""}`))]).then(([, ...l]) => {
-  const o = {};
-  for (const r of l.flat()) if (r.data.gained > 0) { const n = nameOf(r.player.displayName), e = o[n] ??= { name: n, v: 0, ac: [] }; e.v += r.data.gained; e.ac.push(r.player.displayName); }
+// Gained by everybody in a month, main and alts together. WiseOldMan ignores the limit and sends everybody at once.
+// Should it use pages again, the second one is asked for too. Every account counts once.
+const gained = (metric, y, m) => users().then(async () => {
+  const o = {}, page = (from) => wom(`/groups/${GROUP}/gained?metric=${metric}&${monthRange(y, m)}&limit=50${from ? "&offset=" + from : ""}`);
+  let l = await page(0); if (l.length === 50) l = l.concat(await page(50));
+  for (const r of new Map(l.map((r) => [r.player.id, r])).values()) if (r.data.gained > 0) { const n = nameOf(r.player.displayName), e = o[n] ??= { name: n, v: 0, ac: [] }; e.v += r.data.gained; e.ac.push(r.player.displayName); }
   return Object.values(o).sort((a, b) => b.v - a.v);
 });
 const gainedBosses = async (ac, y, m) => {
@@ -152,7 +154,7 @@ function potmScores(d, ehb) {
   const ok = L.filter((x) => x.clanDrops);
   return (ok.length ? ok : L).sort((a, b) => b.score - a.score);
 }
-const playerOfMonth = (y, m) => Promise.all([api(`/monthactivity?month=${y}-${String(m + 1).padStart(2, "0")}`), gained("ehb", y, m, 2)]).then(([d, e]) => ({ voice: d.voice, list: potmScores(d, e) }));
+const playerOfMonth = (y, m) => Promise.all([api(`/monthactivity?month=${y}-${String(m + 1).padStart(2, "0")}`), gained("ehb", y, m)]).then(([d, e]) => ({ voice: d.voice, list: potmScores(d, e) }));
 
 // The approved drops of one member in a month, with diary carries and events. The newest 300 are on the page already, a busy month needs more
 async function monthDrops(name, y, m) {
