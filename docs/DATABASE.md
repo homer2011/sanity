@@ -17,7 +17,7 @@ Load it on your own computer to get empty tables: [Your own copy](#your-own-copy
 - **New columns always go last.** The bot often reads rows by position (`select *`, then `row[3]`), so a column in the middle breaks it. That is why `users.alt2RSN` and `roles.bingoAdmin` are last.
 - **A member is a Discord ID** (`users.userId`, BIGINT). Names change, so never use them as a key. In JavaScript these IDs are too big for a number: keep them as text.
 - **Lists of members are text**: `submissions.participants` and `personalbests.members` hold user IDs with commas between them. Look in them with `FIND_IN_SET(u.userId, p.members)`.
-- **A new table in `sanity2` needs a `GRANT`** for the database user of the API. It has no rights on new tables by itself. The API answers with an error until then.
+- **Writing to a new table in `sanity2` needs a `GRANT`** for the database user of the API. It can read every table, but in `sanity2` it can only write to tables that were granted one by one. In `sanitybingo` it can write and make tables.
 - Never put real rows in this repository: IDs, birthdays, messages and signup answers are private.
 
 ## Members, drops and personal bests (`sanity2`)
@@ -166,7 +166,7 @@ Other tables in `sanity2`:
 | `loggedmsgs` | **Private.** Discord messages. Only show counts, never the text | `messageID`, `authorID`, `messageChan`, `guildID`, `messageContent`, `datetimeMSG` (UTC) |
 | `msgreplies` | **Private.** Who replied to whom | `messageID`, `authorID`, `repliedToID`, `datetimeMSG` |
 | `vctracker` | **Private.** Joining, leaving and muting in voice channels | `userId`, `channelId`, `status`, `datetime` |
-| `buddydaily`, `userdaily`, `vcmonthstats` | Daily and monthly totals made from the three above. The API reads `userdaily` for the player of the month (needs `GRANT SELECT`). `buddydaily` is **private**: never show who was in voice with whom | see `BuddyTracker.py` |
+| `buddydaily`, `userdaily`, `vcmonthstats` | Daily and monthly totals made from the three above. The API reads `userdaily` for the player of the month. `buddydaily` is **private**: never show who was in voice with whom | see `BuddyTracker.py` |
 | `deathTable` | Deaths in the game | `msgID`, `time`, `rsn` |
 | `sanmaschallenges` | December challenges | see `Discord bot/sanmas_setup.sql` |
 | `runeprofile_copies` | Copies of RuneProfile. Can always be emptied | see `flaskappfolder/runeprofile_schema.sql` |

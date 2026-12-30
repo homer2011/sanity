@@ -184,10 +184,21 @@ function home() {
   fill($("#potm"), playerOfMonth(y, m), ({ voice, list: [p] }, el) => {
     if (!p) return el.remove();
     const [gb, gf] = scene("dawn", 3, 1600, 560, 0.2);
-    el.innerHTML = `<section class="potm">${gb}${gf}<div class="wrap potm-in"><div class="potm-txt"><p class="lead">Player of the month</p><h2 class="huge">${who(p.name)}</h2><p class="big">${num(Math.round(p.score))}<span>of 100 points in ${mn}</span></p><p class="potm-how">Half is Discord: messages${voice ? " and time in voice with others" : ""}. Half is in the game: mostly drops with clan members, and some EHB.</p></div>
+    el.innerHTML = `<section class="potm">${gb}${gf}<div class="wrap potm-in"><div class="potm-txt"><p class="lead how">Player of the month <button aria-label="How is this counted?" aria-describedby="potm-how">?</button><span class="rp-box" id="potm-how" role="tooltip"><b>Up to 100 points, half Discord and half in the game</b><span>${voice ? "Messages 25, time in voice with others 25" : "Messages 50"}, drops and diaries 35, EHB 15.</span><span>A drop or diary with clan members counts four times as much as a solo one, and at least one is needed.</span><span>Every part is compared with the best member of the month.</span></span></p><h2 class="huge">${who(p.name)}</h2><p class="big">${num(Math.round(p.score))}<span>of 100 points in ${mn}</span></p><div id="facts"></div></div>
       <div class="model" data-model="${esc((userOf(p.name)?.rsns || [p.name]).join("|"))}"><p class="model-note">Loading character</p><button class="model-pause" hidden></button></div>
-      <ul class="mini">${[["messages", p.messages, "messages"], voice && ["voiceHours", Math.round(p.voiceHours), "hours in voice with others"], ["dropPoints", p.clanDrops, p.clanDrops === 1 ? "drop with clan members" : "drops with clan members"], ["ehb", Math.round(p.ehb), "EHB"]].filter(Boolean).map(([k, v, t]) => `<li><b>${num(v)}</b><span>${t}</span><span class="track thin"><i style="width:${p.share[k] * 100}%"></i></span></li>`).join("")}</ul></div></section>`;
+      <ul class="mini">${[["messages", p.messages, "messages"], voice && ["voiceHours", Math.round(p.voiceHours), "hours in voice with others"], ["dropPoints", p.clanDrops, "drops and diaries with clan members"], ["ehb", Math.round(p.ehb), "EHB"]].filter(Boolean).map(([k, v, t]) => `<li><b>${num(v)}</b><span>${t}</span><span class="track thin"><i style="width:${p.share[k] * 100}%"></i></span></li>`).join("")}</ul></div></section>`;
+    facts($("#facts"), p, y, m);
   });
+}
+// The best drop, and two other facts that differ every visit. The button shows the next two
+function facts(el, p, y, m) {
+  fill(el, Promise.all([monthDrops(p.name, y, m).catch(() => []), gainedBosses(userOf(p.name)?.rsns || [p.name], y, m).catch(() => [])]), ([D, B]) => {
+    const [best, rest] = [[], []]; for (const f of potmFacts(p, D, B, y, m)) (f.t === "Best drop" ? best : rest).push(f);
+    for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+    if (!best.length && !rest.length) return el.remove();
+    const draw = () => { el.innerHTML = `<ul class="facts-l">${[...best, ...rest.slice(0, 2)].map((f) => `<li>${f.icon ? ico(f.icon) : ""}<div><span>${f.t}</span><b>${f.who ? who(f.who) + ", " : ""}${esc(f.x)}${f.v ? ", " + gp(f.v) : ""}</b></div></li>`).join("")}</ul>${rest.length > 2 ? '<button class="link">Show other facts</button>' : ""}`; const b = $("button", el); if (b) b.onclick = () => { rest.push(...rest.splice(0, 2)); draw(); $("button", el).focus(); }; };
+    draw();
+  }, "");
 }
 function eventsPage() {
   main.innerHTML = `<div id="next"></div><div id="last"></div><section class="band"><div class="wrap"><div class="sec-h"><h2>Earlier events</h2><span class="faint" id="n"></span></div><div id="past"></div></div></section>`;
@@ -732,7 +743,7 @@ const shut = () => { sub.classList.remove("open"); subB.setAttribute("aria-expan
 burger.onclick = () => burger.setAttribute("aria-expanded", nav.classList.toggle("open"));
 subB.onclick = () => subB.setAttribute("aria-expanded", sub.classList.toggle("open"));
 document.addEventListener("click", (e) => { if (!sub.contains(e.target)) { sub.classList.remove("open"); subB.setAttribute("aria-expanded", false); } if (!e.target.closest(".find")) flist.hidden = true; });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") { shut(); $(".rp-more :focus")?.blur(); } });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { shut(); $(".rp-more :focus, .how :focus")?.blur(); } });
 find.oninput = find.onfocus = () => { const q = find.value.toLowerCase().trim(), s = (u) => [u.displayName, ...u.rsns].map((n) => n.toLowerCase()), h = USERS.filter((u) => s(u).some((n) => n.includes(q))).sort((a, b) => s(b).some((n) => n.startsWith(q)) - s(a).some((n) => n.startsWith(q)) || b.points - a.points).slice(0, 8); flist.hidden = !q; flist.innerHTML = h.map((u) => `<a href="${link(u.displayName)}">${esc(u.displayName)}<span>${esc(cap(u.rank_name))}</span></a>`).join("") || "<p>Nobody found.</p>"; };
 find.onkeydown = (e) => { if (e.key === "Enter") { const a = $("a", flist); if (a) { location.hash = a.getAttribute("href"); find.blur(); } } };
 

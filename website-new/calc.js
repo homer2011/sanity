@@ -46,6 +46,12 @@ const gained = (metric, y, m, pages = 1) => Promise.all([users(), ...Array.from(
   for (const r of l.flat()) if (r.data.gained > 0) { const n = nameOf(r.player.displayName), e = o[n] ??= { name: n, v: 0, ac: [] }; e.v += r.data.gained; e.ac.push(r.player.displayName); }
   return Object.values(o).sort((a, b) => b.v - a.v);
 });
+const gainedBosses = async (ac, y, m) => {
+  const o = {};
+  for (const d of await Promise.all(ac.map((a) => missing(wom(`/players/${enc(a)}/gained?${monthRange(y, m)}`))))) for (const [k, b] of Object.entries(d?.data.bosses || {})) if (b.kills.gained > 0) { const e = o[k] ??= { m: k, kc: 0, h: 0 }; e.kc += b.kills.gained; e.h += Math.max(0, b.ehb.gained); }
+  return Object.values(o).sort((a, b) => b.h - a.h);
+};
+
 /* Player of the month: half Discord, half in the game. Every part is compared with the best member
    of the month. The square root keeps one extreme number from deciding everything: half as much as
    the best still gives 71% of the points. Without voice totals, messages count for all of Discord. */
@@ -60,6 +66,33 @@ function potmScores(d, ehb) {
   return (ok.length ? ok : L).sort((a, b) => b.score - a.score);
 }
 const playerOfMonth = (y, m) => Promise.all([api(`/monthactivity?month=${y}-${String(m + 1).padStart(2, "0")}`), gained("ehb", y, m, 2)]).then(([d, e]) => ({ voice: d.voice, list: potmScores(d, e) }));
+
+// The approved drops of one member in a month, with diary carries and events. The newest 300 are on the page already, a busy month needs more
+async function monthDrops(name, y, m) {
+  const a = Date.UTC(y, m, 1), b = Date.UTC(y, m + 1, 1); let l = await newDrops();
+  if (l.length && Math.min(...l.map((d) => d.t)) > a) l = await cached("drops1500", 10, async () => rows(await json(API + "/drops?per_page=1500")).map(smallDrop));
+  return l.filter((d) => d.t >= a && d.t < b && d.st === "APPROVED" && d.who.includes(name));
+}
+// Small facts about the player of the month: [title, text, item icon]. Text may hold names, so the page fills them in
+function potmFacts(p, D, B, y, m) {
+  const F = [], hours = (Math.min(Date.now(), Date.UTC(y, m + 1, 1)) - Date.UTC(y, m, 1)) / 36e5, item = (d) => d.notes.replace(/\s*\(.*\)$/, "");
+  const isDiary = (d) => /diary|\bpb\b/i.test(d.notes), diaries = D.filter(isDiary).length; // their value is not GP
+  const by = D.filter((d) => !isDiary(d) && !/%/.test(d.notes)).sort((a, b) => b.v - a.v), mates = {}, days = {}, clan = by.filter((d) => d.who.length > 1);
+  for (const d of D) { for (const n of d.who) if (n !== p.name && userOf(n)) mates[n] = (mates[n] || 0) + 1; const k = new Date(d.t).toDateString(); (days[k] ??= []).push(d); }
+  const mate = Object.entries(mates).sort((a, b) => b[1] - a[1])[0], lucky = Object.values(days).sort((a, b) => b.length - a.length)[0], small = by.at(-1) || {}, party = [...clan].sort((a, b) => b.who.length - a.who.length)[0], loot = sum(clan, (d) => d.v);
+  if (by[0]?.v) F.push({ t: "Best drop", x: item(by[0]), v: by[0].v * 1e6, icon: itemId(by[0].notes) });
+  if (mate?.[1] > 1) F.push({ t: "Partner in crime", who: mate[0], x: `${mate[1]} times on the same drop or diary` });
+  if (B[0]) F.push({ t: "Can't stay away from", x: `${bossName(B[0].m)}, ${num(B[0].kc)} kills`, icon: bossIcon(B[0].m) });
+  if (p.voiceHours >= 10) F.push({ t: "Lives in voice", x: `${Math.round(p.voiceHours / hours * 100)}% of the month, sleep included` });
+  if (p.messages >= 200) F.push({ t: "Fast fingers", x: `A message every ${plural(Math.max(1, Math.round(hours * 60 / p.messages)), "minute")}, day and night` });
+  if (p.ehb >= 5 && p.messages > p.ehb * 5) F.push({ t: "Talks more than bosses", x: `${num(Math.round(p.messages / p.ehb))} messages for every hour of bossing` });
+  if (by.length > 2 && small.v > 0 && small.v < 20) F.push({ t: "Was proud of this one too", x: item(small), v: small.v * 1e6, icon: itemId(small.notes) });
+  if (lucky?.length > 1) F.push({ t: "Lucky day", x: `${lucky.length} drops or diaries on ${date(lucky[0].t)}` });
+  if (diaries) F.push({ t: "Diary duty", x: `${diaries} ${diaries === 1 ? "diary" : "diaries"} done` });
+  if (party?.who.length > 2) F.push({ t: "Biggest party", x: `${party.who.length} people for one ${item(party)}`, icon: itemId(party.notes) });
+  if (loot >= 100 && clan.length > 1) F.push({ t: "Good company", x: `${gp(loot * 1e6)} in drops with the clan` });
+  return F;
+}
 
 /* ---------- Recent activity ---------- */
 async function activityList() {

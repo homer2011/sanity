@@ -3885,7 +3885,8 @@ def _drop_size(value):
 
 
 def _month_drops(rows):
-    """{name: {clanDrops, soloDrops, dropPoints}} from (dropId, value, name) rows, one per person on a drop"""
+    """{name: {clanDrops, soloDrops, dropPoints}} from (dropId, value, name) rows, one per person on a drop.
+    Diary carries and events are in the drop log too, and count as drops."""
     teams, values = {}, {}
     for drop_id, value, name in rows:
         if name != OUTSIDER_NAME:
