@@ -134,7 +134,9 @@ select, .in { min-height: 44px; padding: 0 .9rem; background: var(--pan2); color
 .rk-i { width: 15px; height: 15px; margin-right: .45rem; vertical-align: -2px; } .tier { width: 22px; height: 22px; margin-right: .5rem; vertical-align: -5px; }
 .motm-in { display: flex; align-items: center; gap: 1rem; } .motm .ava { width: 64px; height: 64px; margin: 0; font-size: 1.5rem; }
 .goals { display: grid; gap: .7rem; max-width: 380px; margin: 1rem 0; } .goals span { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: .25rem; } .goals .track { background: #ffffff26; }
-.past details { background: var(--pan); } .past li { display: block; background: none; } .past summary { display: grid; grid-template-columns: 96px 1fr 1fr auto; gap: 1.3rem; align-items: center; padding-right: 1.3rem; cursor: pointer; list-style: none; } .past summary::-webkit-details-marker { display: none; } .past summary:hover { background: var(--pan2); } .past details > p { padding: 1rem 1.3rem 1.2rem; line-height: 1.9; } .p-art { background: linear-gradient(#0d2a3d, #1a5f77); } .past .open { color: var(--ac); font-weight: 600; } .past details[open] .open { visibility: hidden; }
+.past details { background: var(--pan); } .past li { display: block; background: none; } .past summary, .past .sum { display: grid; grid-template-columns: 96px 1fr 1fr auto; gap: 1.3rem; align-items: center; padding-right: 1.3rem; list-style: none; } .past summary { cursor: pointer; } .past summary::-webkit-details-marker { display: none; } .past summary:hover { background: var(--pan2); } .past details > p { padding: 1rem 1.3rem 1.2rem; line-height: 1.9; } .p-art { background: linear-gradient(#0d2a3d, #1a5f77); } .past .open { color: var(--ac); font-weight: 600; } .past details[open] .open { visibility: hidden; }
+.past li { background: var(--pan); } .p-go { display: flex; flex-wrap: wrap; gap: .2rem 1.6rem; padding: .35rem 1.3rem .35rem calc(96px + 1.3rem); border-top: 1px solid var(--line); } .p-go a { padding: .55rem 0; font-weight: 600; }
+.ev-go { display: flex; flex-wrap: wrap; gap: 0 1.5rem; } .ev-pick { display: flex; align-items: center; gap: .7rem; margin-top: 1.4rem; } .ev-pick span { font-weight: 600; white-space: nowrap; } .ev-pick select { min-width: 220px; }
 
 /* PBs: the same table for everybody */
 .pb td { height: 52px; } .pb tbody tr:nth-child(odd) { background: none; } .pb tbody tr.alt { background: var(--pan); } .pb .t { font: 800 1.45rem/1 var(--dis); letter-spacing: .01em; } .pb .bn { font-weight: 700; } .pb .none { color: var(--fa); }
@@ -239,3 +241,4 @@ select, .in { min-height: 44px; padding: 0 .9rem; background: var(--pan2); color
 /* Dates of the message leaderboard */
 .dates { display: flex; flex-wrap: wrap; gap: .6rem 1rem; } .dates label { display: flex; align-items: center; gap: .5rem; color: var(--mu); font-weight: 600; } .dates .in { flex: none; }
 @media (max-width: 760px) { .dates { width: 100%; } .dates label { flex: 1 1 100%; justify-content: space-between; } .dates .in { flex: 0 1 200px; } }
+@media (max-width: 760px) { .p-go { padding-left: 1rem; } .ev-pick { width: 100%; } .ev-pick select { flex: 1; min-width: 0; } }

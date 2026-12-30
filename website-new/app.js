@@ -112,7 +112,24 @@ const lastPoster = (el, tag) => fill(el, lastEvent(), (E) => {
     ${f.grind ? `<li>${ico(bossIcon(f.grind.m))}<div><span>Longest grind, ${dec(f.grind.h)} hours</span><b>${num(f.grind.kc)} ${esc(bossName(f.grind.m))}</b>${who(f.grind.who)}</div></li>` : ""}
     ${f.last ? `<li>${ico(E.tiles[f.last.i].ic)}<div><span>Last tile, ${dec((E.end - f.last.t) / 36e5)} hours before the end</span><b>${esc(E.tiles[f.last.i].n)}</b>${esc(tn[f.last.team])}</div></li>` : ""}</ul></div></section>`;
 });
-const past = (w) => `<li><details><summary><span class="p-art">${boss(WON_BOSS[w.id] || SPARE[w.id % 6], 200, "")}</span><div><b>${esc(w.n)}</b><span>${esc(w.d)}</span></div><div class="p-win"><span>Winner</span><b>${esc(w.team)}</b></div><span class="open">Show team</span></summary><p>${w.who.map(who).join(", ")}</p></details></li>`;
+const past = (w) => {
+  const row = `<span class="p-art">${boss(w.team ? WON_BOSS[w.id] || SPARE[w.id % 6] : EVENT_BOSS[w.ev] || SPARE[w.ev % 6], 200, "")}</span><div><b>${esc(w.n)}</b><span>${esc(w.d)}</span></div>`;
+  return `<li>${w.team ? `<details><summary>${row}<div class="p-win"><span>Winner</span><b>${esc(w.team)}</b></div><span class="open">Show team</span></summary><p>${w.who.map(who).join(", ")}</p></details>` : `<div class="sum">${row}</div>`}
+    ${w.ev ? `<nav class="p-go" aria-label="${esc(w.n + " " + w.d)}"><a href="#event/${w.ev}">Replay the event</a><a href="#event/${w.ev}/fun">Fun stats</a><a href="${bingo("board", w.ev)}">Bingo board</a></nav>` : ""}</li>`;
+};
+// The winners, with a link to the event page for every bingo that has one. The two lists have no
+// number in common, so they are matched by the name of the winning team and the year. A bingo that
+// is not in the list of winners gets a row of its own, unless it is the last event: that is above.
+async function earlierEvents() {
+  const [won, evs] = await Promise.all([winners(), eventList().catch(() => [])]), done = evs.filter((e) => e.end < Date.now()), l = [...won];
+  const teams = await Promise.all(done.map((e) => api("/bingo/teams?event_id=" + e.id, 60).then((t) => t.map((x) => normName(x.name))).catch(() => [])));
+  let at = 0;
+  done.forEach((e, i) => {
+    const w = won.find((x) => !x.ev && teams[i].includes(normName(x.team)) && x.d.includes(new Date(e.start).getUTCFullYear()));
+    if (w) { w.ev = e.id; at = l.indexOf(w) + 1; } else if (i) l.splice(at++, 0, { n: e.name.replace(/ \d{4}$/, ""), d: monthY.format(e.start), ev: e.id });
+  });
+  return { l, won: won.length };
+}
 
 /* ---------- Front page ---------- */
 const lastCard = (el) => fill(el, lastEvent(), (E) => {
@@ -173,14 +190,17 @@ function home() {
 function eventsPage() {
   main.innerHTML = `<div id="next"></div><div id="last"></div><section class="band"><div class="wrap"><div class="sec-h"><h2>Earlier events</h2><span class="faint" id="n"></span></div><div id="past"></div></div></section>`;
   nextBar($("#next")); lastPoster($("#last"), "h1");
-  fill($("#past"), winners(), (l, el) => {
-    $("#n").textContent = `${l.length} winners since June 2020`;
+  fill($("#past"), earlierEvents(), ({ l, won }, el) => {
+    $("#n").textContent = `${won} winners since June 2020`;
     const show = (n) => { el.innerHTML = `<ul class="past">${l.slice(0, n).map(past).join("")}</ul>${n < l.length ? `<button class="more">Show all ${l.length}</button>` : ""}`; if (n < l.length) $(".more", el).onclick = () => show(l.length); };
     show(5);
   });
 }
 
 /* ---------- Event page ---------- */
+// To another event, on the same tab
+const evPick = (l, id) => l.length < 2 ? "" : `<label class="ev-pick"><span>Switch event</span><select>${l.map((e) => `<option value="${e.id}" ${e.id === id ? "selected" : ""}>${esc(e.name)}</option>`).join("")}</select></label>`;
+const evPicked = () => { const s = $(".ev-pick select"); if (s) s.onchange = () => { const t = location.hash.split("/")[2]; location.hash = "event/" + s.value + (t ? "/" + t : ""); }; };
 let E = null, team = {};
 const ev = { t: 0, sel: "all", tile: null, play: false, speed: 1, luck: 0, sort: "pts" };
 const EV_TABS = [["board", "Board"], ["teams", "Teams"], ["ehb", "EHB"], ["mvp", "MVP"], ["luck", "Luck"], ["fun", "Fun stats"]];
@@ -190,14 +210,15 @@ async function eventPage(id, tab = "board") {
   if (main.dataset.on === "event" + id && $("#tab")) { ev.play = false; $$(".tabs a").forEach((a) => a.toggleAttribute("aria-current", a.dataset.tab === tab)); return (EV_DRAW[tab] || tBoard)(freshTab()); }
   main.dataset.on = "event" + id;
   main.innerHTML = '<div class="wrap body"><p class="load">Loading the event</p></div>';
-  fill(main, eventList().then(async (l) => { const e = l.find((x) => x.id === id); return { e, x: e && e.start < Date.now() ? await eventData(id) : null }; }), ({ e, x }) => {
+  fill(main, eventList().then(async (l) => { const e = l.find((x) => x.id === id); return { l, e, x: e && e.start < Date.now() ? await eventData(id) : null }; }), ({ l, e, x }) => {
     if (!e) { main.innerHTML = head("Event not found", "It may have been a test event.") + '<div class="wrap body"><a class="btn" href="#events">All events</a></div>'; return; }
-    const [back, front] = scene("night", id + 2), top = (inner) => `<section class="poster page">${back}${boss(EVENT_BOSS[id] || SPARE[id % 6], 900)}${front}<div class="wrap poster-in"><h1 class="huge">${esc(e.name)}</h1><p class="when">${long.format(x?.start || e.start)} until ${long.format(x?.end || e.end)}, your time</p>${inner}${bingoLinks(id, e.end > Date.now())}</div></section>`;
-    if (!x) { main.innerHTML = top(COUNT) + '<div class="wrap body"><p class="note">The board and the teams appear here when the event starts.</p></div>'; return countdown(e.start); }
+    const [back, front] = scene("night", id + 2), top = (inner) => `<section class="poster page">${back}${boss(EVENT_BOSS[id] || SPARE[id % 6], 900)}${front}<div class="wrap poster-in"><h1 class="huge">${esc(e.name)}</h1><p class="when">${long.format(x?.start || e.start)} until ${long.format(x?.end || e.end)}, your time</p>${inner}<div class="ev-go">${bingoLinks(id, e.end > Date.now())}${evPick(l, id)}</div></div></section>`;
+    if (!x) { main.innerHTML = top(COUNT) + '<div class="wrap body"><p class="note">The board and the teams appear here when the event starts.</p></div>'; evPicked(); return countdown(e.start); }
     E = x; team = Object.fromEntries(E.teams.map((t) => [t.id, t])); colours(E);
     Object.assign(ev, { t: E.end, sel: "all", tile: null, play: false, luck: E.teams[0]?.id });
     main.innerHTML = top(`<dl class="figs"><div><dt>Players</dt><dd>${nPlayers(E)}</dd></div><div><dt>Drops</dt><dd>${E.drops.length}</dd></div><div><dt>Kills</dt><dd>${num(E.totKc)}</dd></div><div><dt>Hours bossed</dt><dd>${num(E.totH)}</dd></div></dl>`)
       + `<div class="wrap body">${E.levels ? `<p class="note">This is a Levels board. The <a href="${bingo("board", id)}">bingo board</a> shows which levels are open.</p>` : ""}${tabs(EV_TABS, tab, "#event/" + id)}<div id="tab"></div></div>`;
+    evPicked();
     (EV_DRAW[tab] || tBoard)($("#tab"));
   }, "");
 }
