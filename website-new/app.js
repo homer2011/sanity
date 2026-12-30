@@ -31,13 +31,14 @@ const tabs = (items, on, base) => `<nav class="tabs" aria-label="Pages">${items.
 const head = (t, p = "") => `<section class="head wrap"><h1>${t}</h1>${p ? `<p>${p}</p>` : ""}</section>`;
 
 // Shows "Loading", then the page part. If a source is down, the rest of the page still works.
+// While it loads, the part keeps its height. Otherwise the page gets shorter, and the browser scrolls up.
 function fill(el, data, draw, msg = "Loading") {
   if (!el) return;
   const id = el._n = (el._n || 0) + 1, on = () => el.isConnected && el._n === id;
-  if (msg) el.innerHTML = `<p class="load">${msg}</p>`;
-  return Promise.resolve(data).then((x) => { if (on()) { draw(x, el); dispatchEvent(new Event("page")); } }).catch((e) => {
+  if (msg) { el.style.minHeight = el.offsetHeight + "px"; el.innerHTML = `<p class="load">${msg}</p>`; }
+  return Promise.resolve(data).then((x) => { if (on()) { el.style.minHeight = ""; draw(x, el); dispatchEvent(new Event("page")); } }).catch((e) => {
     console.warn(e); if (!on() || !msg) return;
-    el.innerHTML = '<p class="note">This could not be loaded right now. <button class="link" data-retry>Try again</button></p>';
+    el.style.minHeight = ""; el.innerHTML = '<p class="note">This could not be loaded right now. <button class="link" data-retry>Try again</button></p>';
     $("[data-retry]", el).onclick = () => { route.last = null; route(); };
   });
 }
@@ -994,7 +995,7 @@ async function route() {
   // Names are needed to turn members into links. Without them the pages still work.
   if (!USERS.length) { main.innerHTML = '<div class="wrap body"><p class="load">Loading</p></div>'; const h = location.hash; await users().catch((e) => console.warn(e)); if (location.hash !== h) return; }
   PAGES[a](...P.slice(1).map((x) => x || undefined)); showTab();
-  if (stay && $("#tab")) { $("#tab").style.minHeight = "100vh"; $(".tabs").scrollIntoView(); }
+  if (stay) $(".tabs")?.scrollIntoView();
   dispatchEvent(new Event("page"));
 }
 // The bingo site opens the bingo you looked at last. While one is live, the menu goes to that one.

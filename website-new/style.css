@@ -84,6 +84,9 @@ main { min-height: 70vh; } main:focus { outline: none; } .body { padding-block: 
 /* Figures, tabs, filters */
 .figs { display: flex; flex-wrap: wrap; gap: 1rem 2.6rem; } .figs dt { font-weight: 600; } .figs dd { font: 900 2.6rem/1 var(--dis); } .figs.wide { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem 2rem; margin-bottom: 1.4rem; } .figs.wide dt { color: var(--mu); font-weight: 500; }
 .tabs { display: flex; gap: .3rem; margin-bottom: 1.75rem; background: var(--pan); overflow-x: auto; scrollbar-width: none; } .tabs a { padding: .8rem 1.2rem; color: var(--mu); font-weight: 600; white-space: nowrap; } .tabs a:hover { color: var(--tx); text-decoration: none; } .tabs a[aria-current] { color: #04121a; background: var(--ac); }
+/* A tab almost fills the window, also while it loads. Otherwise the page is short for a moment, and the browser scrolls up.
+   230px is what is above and below it when you are at the bottom: the menu, some space and the footer */
+.tabs + #tab { min-height: calc(100vh - 230px); }
 .seg { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 1rem; } .seg button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1rem; background: var(--pan); color: var(--mu); font-weight: 600; } .seg button:hover { color: var(--tx); } .seg button[aria-pressed=true] { color: var(--tx); background: var(--line2); } .seg.small button { min-height: 40px; font-size: .95rem; }
 
 /* Board */
