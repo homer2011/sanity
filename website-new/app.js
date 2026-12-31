@@ -744,6 +744,13 @@ const placeTag = (r) => r ? `<b class="plc${r.n < 4 ? " p" + r.n : ""}">#${r.n}<
 const tierTag = (t) => t ? `<span class="nw">${tierIcon(t)}${TIERS[t - 1]}</span>` : "";
 // Pages such as imgur.com/abc hold a picture, but are not one
 const isPic = (u) => /\.(png|jpe?g|gif|webp)(\?|$)/i.test(u) && !/\/\/(www\.)?(imgur|gyazo)\.com\//.test(u);
+function runCard(run, q, sub, lines) {
+  const pic = picture(q.img), im = pic && isPic(pic), no = '<p class="faint">The screenshot is no longer online.</p>';
+  run.innerHTML = `${im ? `<a class="shot" href="${esc(pic)}" target="_blank" rel="noopener"><img src="${esc(pic)}" alt="Screenshot of this time" referrerpolicy="no-referrer"></a>` : ""}<div><h2>${pbTime(q.s)}</h2><p class="pb-d">${sub}</p>${lines}${im ? "" : shot(q.img) || no}</div>`;
+  // Pictures that were removed come back as a tiny one that says so
+  const i = $("img", run), gone = () => { i.closest("a").remove(); run.lastChild.insertAdjacentHTML("beforeend", no); };
+  if (im) { i.onerror = gone; i.onload = () => { if (i.naturalWidth < 200) gone(); }; }
+}
 function pPbs(el, u, m, n) {
   fill(el, Promise.all([pbs(), api("/diarytimes", 60)]), ([all, times]) => {
     const me = link(u.displayName), L = pbSizes(all, times), B = pbBoards(all), best = ownBest(all, u), own = pbRuns(all, u.displayName), key = (x, s) => x.b + "|" + s, day2 = 1728e5;
@@ -776,10 +783,8 @@ function pPbs(el, u, m, n) {
         ${R.length > 1 ? `<section><div class="sec-h"><h2>All submitted times</h2><span class="faint">${R.length}</span></div><div class="scroll"><table class="pb z"><thead><tr><th>Date</th><th class="r">Time</th><th class="r">Difference</th><th class="hide-s">With</th></tr></thead><tbody></tbody></table></div><button class="more" ${R.length > 8 ? "" : "hidden"}>Show all ${R.length} times</button></section>` : ""}`;
       if (!p) return;
       const show = (q) => {
-        const pic = picture(q.img), im = pic && isPic(pic), w = mates(q, u), tq = d ? tierOf(times, x.b, st.n, q.s) : 0, run = $(".run", box);
-        run.innerHTML = `${im ? `<a class="shot" href="${esc(pic)}" target="_blank" rel="noopener"><img src="${esc(pic)}" alt="Screenshot of this time" referrerpolicy="no-referrer"></a>` : ""}<div><h2>${pbTime(q.s)}</h2><p class="pb-d">${tierTag(tq)}<span>${pbDate(q.t)}</span></p>${w ? `<p>${cap1(w)}</p>` : ""}<p class="mu">${q.d == null ? "The first submitted time" : q.d < 0 ? `PB, ${pbTime(-q.d)} faster than before` : q.d ? `${pbTime(q.d)} slower than the PB at that time` : "The same time as the PB"}</p>${im ? "" : shot(q.img) || '<p class="faint">The screenshot is no longer online.</p>'}</div>`;
-        // Pictures that were removed come back as a tiny one that says so
-        const i = $("img", run), gone = () => { i.closest("a").remove(); run.lastChild.insertAdjacentHTML("beforeend", '<p class="faint">The screenshot is no longer online.</p>'); }; if ($(".shot", run)) { i.onerror = gone; i.onload = () => { if (i.naturalWidth < 200) gone(); }; }
+        const w = mates(q, u), tq = d ? tierOf(times, x.b, st.n, q.s) : 0;
+        runCard($(".run", box), q, `${tierTag(tq)}<span>${pbDate(q.t)}</span>`, `${w ? `<p>${cap1(w)}</p>` : ""}<p class="mu">${q.d == null ? "The first submitted time" : q.d < 0 ? `PB, ${pbTime(-q.d)} faster than before` : q.d ? `${pbTime(q.d)} slower than the PB at that time` : "The same time as the PB"}</p>`);
         $$("[data-run]", box).forEach((b) => b.setAttribute("aria-pressed", +b.dataset.run === q.id));
       };
       const now = R.find((q) => q.id === p.id) || R.at(-1), D = R.map((q) => ({ t: q.t, v: q.s, pb: q.pb, q })); let c = null, per = 8;
@@ -906,7 +911,42 @@ function messageBoard(el, from, to) {
   form.onsubmit = (e) => e.preventDefault();
   go();
 }
-const LB_TABS = [["pbs", "PB hiscores"], ["ehb", "EHB and kills"], ["points", "Points"], ["log", "Collection log"], ["messages", "Messages"], ["wins", "Event wins"]];
+/* Clan records: who holds them now, and how each one went down over time */
+const stood = (d) => d == null ? "" : d < 1 ? "less than a day" : d < 60 ? plural(Math.floor(d), "day") : d < 730 ? plural(Math.floor(d / 30.44), "month") : dec(d / 365.25) + " years";
+function records(el, m, n) {
+  fill(el, Promise.all([pbs(), users()]), ([all]) => {
+    const R = clanRecords(all), at = (r) => `#leaderboards/records/${r.m}/${r.size}`, one = R.find((r) => r.m === m && r.size === +n);
+    if (one) return recordOver(el, one);
+    const held = {}; for (const r of R) for (const w of r.now.who) (held[nameOf(w)] ??= []).push(r);
+    const top = Object.entries(held).map(([name, l]) => ({ name, v: l.length, l })).sort((a, b) => b.v - a.v || Math.max(...b.l.map((r) => r.now.t)) - Math.max(...a.l.map((r) => r.now.t)));
+    const old = R.filter((r) => r.now.days != null).sort((a, b) => b.now.days - a.now.days)[0], most = [...R].sort((a, b) => b.H.length - a.H.length)[0], order = [...R].sort((a, b) => a.i - b.i || a.size - b.size);
+    const what = (r) => `<a href="${at(r)}">${esc(r.nm)}${r.size > 1 || order.filter((o) => o.b === r.b).length > 1 ? ", " + size(r.size).toLowerCase() : ""}</a>`;
+    el.innerHTML = `<div class="rec-2"><section class="panel"><h2>Most records</h2>${barList(top.slice(0, 6))}</section>
+        <section class="panel"><h2>Newest records</h2><ol class="rec-n">${R.slice(0, 5).map((r) => `<li>${ico(bossIcon(r.m))}<div><b>${what(r)}</b><span>${names(r.now.who)}</span></div><div class="r"><b>${pbTime(r.now.s)}</b><span>${ago(r.now.t)}</span></div></li>`).join("")}</ol></section></div>
+      <ul class="rec-f"><li><span>Standing the longest</span><b>${what(old)}</b>${names(old.now.who)}, ${stood(old.now.days)}</li><li><span>Broken the most</span><b>${what(most)}</b>${plural(most.H.length - 1, "time")} since ${pbDate(most.H[0].t).replace(/^Before/, "before")}</li></ul>
+      <div class="sec-h"><h2>All clan records</h2><span class="faint">Click a time to see how the record went down</span></div>
+      <div class="scroll"><table class="pb pb-all rec"><thead><tr><th>Boss</th><th>Team</th><th class="r">Record</th><th>Held by</th><th class="hide-s">Since</th><th class="r hide-m">Ahead of 2nd</th><th class="r hide-m">Broken</th></tr></thead><tbody>${order.map((r, i) => { const first = order[i - 1]?.b !== r.b; return `<tr class="${first && i ? "sep" : ""}"><td class="bn">${first ? `<div>${ico(bossIcon(r.m))}<span>${esc(r.nm)}</span></div>` : ""}</td><td class="nw">${size(r.size)}</td><td class="r t"><a href="${at(r)}">${pbTime(r.now.s)}</a></td><td>${r.now.who.map(who).join(", ")}</td><td class="nw hide-s">${pbDate(r.now.t)}</td><td class="r n nw hide-m mu">${r.next ? pbTime(r.next.s - r.now.s) : ""}</td><td class="r n hide-m mu">${r.H.length > 1 ? num(r.H.length - 1) + "x" : ""}</td></tr>`; }).join("")}</tbody></table></div>
+      <p class="faint">These are the times from the PB hiscores.</p>`;
+  });
+}
+function recordOver(el, r) {
+  const p = r.now, D = r.H.map((q) => ({ t: q.t, v: q.s, pb: true, q })), chart = r.H.length > 1 && r.H.at(-1).t - r.H[0].t > 1728e5; let c = null;
+  el.innerHTML = `<div class="pb-r"><p class="rec-b"><a href="#leaderboards/records">All clan records</a></p>
+    <div class="pb-2"><section class="panel pb-own">${bossM(r.m, 500, "boss")}<div><h2>${esc(r.nm)}</h2><p class="mu">${size(r.size)}</p><p class="pb-t">${pbTime(p.s)}</p><p>${names(p.who)}</p><p class="mu">${pbDate(p.t)}</p></div></section>
+    <section class="panel"><h2>The record</h2>${r.H.length > 1 ? `<p>Broken ${plural(r.H.length - 1, "time")}. It went from ${pbTime(r.H[0].s)} to ${pbTime(p.s)}.</p>` : "<p>Nobody has beaten the first record yet.</p>"}${p.days != null ? `<p>Standing for ${stood(p.days)}.</p>` : ""}${r.next ? `<p class="mu">${pbTime(r.next.s - p.s)} faster than the next ${r.size > 1 ? "team" : "member"}, of ${num(r.of)}.</p>` : ""}<a href="#leaderboards/pbs/${r.m}/${r.size}">Open the hiscores</a></section></div>
+    ${chart ? `<section class="panel"><h2>The record over time</h2><div class="chart"></div><p class="faint">Click a dot to see the team and the screenshot.</p></section>` : ""}
+    <section class="run" aria-live="polite"></section>
+    <section><div class="sec-h"><h2>All records</h2><span class="faint">${r.H.length}</span></div><div class="scroll"><table class="pb z"><thead><tr><th>Date</th><th class="r">Time</th><th class="r">Faster by</th><th>${r.size > 1 ? "Team" : "Member"}</th><th class="hide-s">Stood for</th></tr></thead><tbody>${[...r.H].reverse().map((q) => `<tr><td class="nw">${pbDate(q.t)}</td><td class="r t"><button class="link" data-run="${q.id}">${pbTime(q.s)}</button></td><td class="r n nw mu">${q.d ? pbTime(q.d) : "First"}</td><td>${q.who.map(who).join(", ")}</td><td class="nw mu hide-s">${q === p ? "Still stands" : stood(q.days)}</td></tr>`).join("")}</tbody></table></div></section></div>`;
+  const pick = (q, go) => {
+    runCard($(".run", el), q, `<span>${pbDate(q.t)}</span>`, `<p>${names(q.who)}</p><p class="mu">${q === p ? q.days == null ? "Still the record" : `The record, standing for ${stood(q.days)}` : q.days == null ? "The first record we know of" : `Stood for ${stood(q.days)}`}${q.d ? `. ${pbTime(q.d)} faster than the record before it` : ""}</p>`);
+    $$("[data-run]", el).forEach((b) => b.setAttribute("aria-pressed", +b.dataset.run === q.id)); c?.pick(D.find((e) => e.q === q));
+    if (go) $(".run", el).scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  };
+  pick(p);
+  if (chart) c = lineChart($(".chart", el), { pts: D, dots: D, now: D.at(-1), from: D[0].t - (Date.now() - D[0].t) * .02, to: Date.now(), fmt: pbTime, axis: goalTime, clock: true, step: true, on: (e) => pick(e.q, true), tips: (e) => `<b>${pbTime(e.v)}</b><span>${pbDate(e.t)}</span><span>${esc(e.q.who.map(nameOf).join(", "))}</span>`, say: `The record went from ${pbTime(r.H[0].s)} to ${pbTime(p.s)}. Every record is in the table below.` });
+  el.onclick = (e) => { const b = e.target.closest("[data-run]"); if (b) pick(r.H.find((q) => q.id === +b.dataset.run), true); };
+}
+const LB_TABS = [["pbs", "PB hiscores"], ["records", "Records"], ["ehb", "EHB and kills"], ["points", "Points"], ["log", "Collection log"], ["messages", "Messages"], ["wins", "Event wins"]];
 const top100 = (l, fmt, unit, extra) => (el) => grid(el, { rows: l, find: (r) => r.name, per: 25, unit: "member", cols: [{ h: "#", v: (r) => l.indexOf(r) + 1, c: "faint" }, { h: "Member", v: (r) => ava(r.name) + who(r.name) }, { h: unit, v: (r) => fmt(r.v), c: "r n" }, ...(extra || [])] });
 function leaderboards(tab = "pbs", from, to) {
   main.innerHTML = head("Leaderboards") + `<div class="wrap body">${tabs(LB_TABS, tab, "#leaderboards")}<div id="tab"></div></div>`;
@@ -917,6 +957,7 @@ function leaderboards(tab = "pbs", from, to) {
     pick(`<select aria-label="Month">${ms.map((d) => `<option value="${d.getUTCFullYear()}-${d.getUTCMonth()}">${monthY.format(d)}</option>`).join("")}</select><select aria-label="Boss"><option value="ehb">EHB, all bosses</option>${Object.keys(BOSS_ART).map((m) => [m, bossName(m)]).sort((a, b) => a[1].localeCompare(b[1])).map(([m, n]) => `<option value="${m}">${esc(n)} kills</option>`).join("")}</select>`, (x, [mo, metric]) => { const [y, m] = mo.split("-").map(Number); fill(x, gained(metric, y, m), (l) => { top100(l, metric === "ehb" ? dec : num, metric === "ehb" ? "EHB" : "Kills")(x); }); });
   } else if (tab === "points") pick(seg([["points_current_month_to_today", "This month"], ["points_last_month", "Last month"], ["points_past_3_months", "3 months"], ["points", "All time"]], "points_current_month_to_today", "v", "Period"), (x, [k]) => fill(x, users(), (l) => { top100(l.map((u) => ({ name: u.displayName, v: +u[k] || 0 })).filter((r) => r.v).sort((a, b) => b.v - a.v), num, "Points")(x); }));
   else if (tab === "messages") messageBoard(el, from, to);
+  else if (tab === "records") records(el, from, to);
   else if (tab === "log") fill(el, Promise.all([wom(`/groups/${GROUP}/hiscores?metric=collections_logged&limit=100`), users()]), ([l]) => { const m = {}; for (const r of l) { const n = nameOf(r.player.displayName), v = r.data.score ?? r.data.value ?? 0; if (v > (m[n]?.v || 0)) m[n] = { name: n, v }; } top100(Object.values(m).sort((a, b) => b.v - a.v), num, "Slots filled", [{ h: "", v: (r) => userOf(r.name) ? `<a href="${link(r.name)}/log">Open log</a>` : "", c: "r nw" }])(el); });
   else if (tab === "wins") fill(el, winners(), (w) => { const l = winTally(w); top100(l, num, "Wins", [{ h: "Events", v: (r) => esc(r.wins.map((x) => `${x.n}${x.d ? " " + x.d : ""}`).join(", ")), c: "mu hide-s" }])(el); });
   else fill(el, Promise.all([pbs(), api("/diarytimes", 60).catch(() => [])]), ([all, times]) => {
