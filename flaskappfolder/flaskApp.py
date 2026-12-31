@@ -5522,11 +5522,189 @@ def _wrapped_round(year):
         connection.close()
 
 
+# What the clan talks about. Only numbers are kept and sent, never a message. The messages are read once, some
+# thousands per turn, and after that only the new ones. Another list of words starts the count again.
+WRAPPED_CHAT = '@chat'
+CHAT_BATCH, CHAT_TURN = 5000, 20  # messages per query, queries per turn
+CHAT_OPEN = 60  # members who wrote in a channel in the last year. With fewer it can be a ticket or a private channel
+CHAT_SILENCE = 60 * 60
+# One word, or more with a _ between them
+CHAT_WORDS = {key: words.split() for key, words in {
+    "cats": "cat cats kitten kittens kitty",
+    "dogs": "dog dogs doggo puppy puppies",
+    "food": "food pizza burger burgers kebab dinner lunch breakfast hungry pasta cook cooking steak bbq sushi",
+    "drinks": "beer beers pint pints drunk hungover hangover vodka wine whiskey pub",
+    "coffee": "coffee espresso redbull red_bull energy_drink energy_drinks caffeine",
+    "football": "football world_cup westham west_ham arsenal liverpool chelsea england argentina messi ronaldo "
+                "premier_league penalty offside",
+    "gym": "gym bench protein leg_day deadlift deadlifts creatine",
+    "sleep": "sleep sleeping bed nap tired asleep",
+    "work": "work meeting meetings office boss_man",
+    "movies": "movie movies film films netflix series episode episodes harry_potter",
+    "music": "song songs music spotify album concert playlist",
+    "weather": "weather rain raining snow snowing sunny heatwave",
+    "cars": "car cars driving bmw audi garage",
+    "holiday": "holiday holidays vacation flight airport beach",
+    "money": "rent mortgage stock stocks crypto bitcoin salary",
+    "games": "minecraft valorant fortnite steam ps5 xbox poe elden_ring",
+    "christmas": "christmas xmas santa",
+    "deadman": "dmm deadman breach",
+    "leagues": "leagues relic relics pact pacts",
+    "hunt": "the_hunt",
+    "tob": "tob verzik xarpus sotetseg maiden nylo nylos nylocas",
+    "cox": "cox olm chambers",
+    "toa": "toa warden wardens akkha zebak kephri",
+    "nex": "nex",
+    "doom": "doom",
+    "yama": "yama",
+    "colosseum": "colosseum colo sol inferno zuk",
+    "diary": "diary diaries",
+    "bingo": "bingo",
+    "purples": "purp purps purple purples",
+    "luck": "rng spoon spooned spoons dry",
+    "ironman": "iron irons ironman ironmen gim hcim",
+    "puzzles": "maptap rngdle krillion wordle",
+    # Not a subject, but a habit
+    "gz": "gz gzz gzzz grats gratz congrats congratz",
+    "ffs": "ffs",
+    "swear": "fuck fucks fucked fucking fuckin fucker motherfucker shit shits shitty bullshit bitch bitches ass "
+             "arse asshole arsehole cunt cunts dick dicks dickhead bollocks wanker damn piss pissed crap twat prick",
+}.items()}
+CHAT_HABITS = ("gz", "ffs", "swear")
+_chat_key = {word.replace("_", " "): key for key, words in CHAT_WORDS.items() for word in words}
+# The daily puzzles that members post: what tells two results apart, and the score
+CHAT_PUZZLES = {
+    "maptap": re.compile(r"maptap\.gg\s+(\w+ \d+)[\s\S]*?final score:?\s*\**(\d{1,4})\b", re.I),
+    "krillion": re.compile(r"krillion #(\d+)\s+(\d{1,6})\b", re.I),
+    "rngdle": re.compile(r"rngdle\s+(\d+)\b[\s\S]*?([\d,]+) EP\b", re.I),
+}
+CHAT_VERSION = hashlib.md5(json.dumps([CHAT_WORDS, CHAT_OPEN, CHAT_SILENCE, [p.pattern for p in CHAT_PUZZLES.values()]],
+                                      sort_keys=True).encode()).hexdigest()
+_chat_noise = re.compile(r"<[^>]*>|https?://\S+")
+_chat_word = re.compile(r"[a-z0-9]+")
+_chat_mention = re.compile(r"<@!?(\d+)>")
+
+
+def _chat_words(text):
+    """The keys of CHAT_WORDS that are in a message, each once."""
+    words = _chat_word.findall(_chat_noise.sub(" ", text).lower())
+    found = {_chat_key[word] for word in words if word in _chat_key}
+    found.update(_chat_key[pair] for pair in map(" ".join, zip(words, words[1:])) if pair in _chat_key)
+    return found
+
+
+def _chat_first_id(moment):
+    """The lowest id a message of this moment can have. Discord puts the time in the id."""
+    return (_wrapped_epoch(moment) * 1000 - 1420070400000) << 22
+
+
+def _chat_add(state, author, channel, text, moment, members):
+    """Counts one message."""
+    now, day = _wrapped_epoch(moment), moment.toordinal()
+    if channel == state["channels"][0]:  # the busiest one. Who wrote last before it was silent?
+        if state["last"] and now - state["last"][1] > CHAT_SILENCE and state["last"][0] in state["people"]:
+            state["people"][state["last"][0]]["k"] += 1
+        state["last"] = [str(author), now]
+    if author not in members:
+        return
+    person = state["people"].setdefault(str(author), {"n": 0, "w": {}, "p": {}, "d": [0, 0, 0, 0], "k": 0, "g": 0})
+    person["n"] += 1
+    last, streak, longest, days = person["d"]
+    if day != last:
+        streak = streak + 1 if day == last + 1 else 1
+        person["d"] = [day, streak, max(longest, streak), days + 1]
+    state["total"][moment.month - 1] += 1
+    if not text:
+        return
+    for key in _chat_words(text):
+        person["w"][key] = person["w"].get(key, 0) + 1
+        state["months"].setdefault(key, [0] * 12)[moment.month - 1] += 1
+    for name in {int(value) for value in _chat_mention.findall(text)}:
+        if name != author and name in members:
+            state["people"].setdefault(str(name), {"n": 0, "w": {}, "p": {}, "d": [0, 0, 0, 0], "k": 0, "g": 0})["g"] += 1
+    for game, pattern in CHAT_PUZZLES.items():
+        found = pattern.search(text)
+        if found:
+            count, best, total, before = person["p"].get(game, [0, 0, 0, ""])
+            if found.group(1).lower() != before:  # not the same result again
+                score = int(found.group(2).replace(",", ""))
+                person["p"][game] = [count + 1, max(best, score), total + score, found.group(1).lower()]
+
+
+def _wrapped_chat(year):
+    """One turn of the background thread: counts the messages that are new. True when there are more."""
+    connection = _wrapped_connect()
+    try:
+        cursor = connection.cursor(dictionary=True)
+        if not _wrapped_lock(cursor, "chat"):
+            return False
+        cursor.execute("SELECT saved_at, data FROM wrapped_copies WHERE year = %s AND name = %s", (year, WRAPPED_CHAT))
+        row = cursor.fetchall()
+        state = _runeprofile_unpack(row[0]['data']) if row else {}
+        if state.get("version") != CHAT_VERSION:
+            cursor.execute("""
+                SELECT l.messageChan, COUNT(*) AS total FROM sanity2.loggedmsgs l
+                JOIN sanity2.users u ON u.userId = l.authorID AND u.isActive = 1
+                WHERE l.datetimeMSG >= %s GROUP BY l.messageChan HAVING COUNT(DISTINCT l.authorID) >= %s ORDER BY total DESC
+            """, (datetime.datetime.utcnow() - timedelta(days=365), CHAT_OPEN))
+            state = {"version": CHAT_VERSION, "id": _chat_first_id(_wrapped_month(year, 0)) - 1, "done": False,
+                     "channels": [r['messageChan'] for r in cursor.fetchall()], "people": {}, "months": {},
+                     "total": [0] * 12, "last": None}
+            if not state["channels"]:
+                return False
+        elif state["done"] and row[0]['saved_at'] > time.time() - WRAPPED_KEEP:
+            return False
+
+        cursor.execute("SELECT userId FROM sanity2.users WHERE isActive = 1 AND displayName <> %s", (OUTSIDER_NAME,))
+        members, channels = {r['userId'] for r in cursor.fetchall()}, set(state["channels"])
+        # The bot can be a bit late with the newest ones
+        end = _chat_first_id(min(_wrapped_month(year, 12), datetime.datetime.utcnow() - timedelta(minutes=10)))
+        more = True
+        for turn in range(CHAT_TURN):
+            cursor.execute("""
+                SELECT messageID, authorID, messageChan, messageContent, datetimeMSG FROM sanity2.loggedmsgs
+                WHERE messageID > %s AND messageID < %s ORDER BY messageID LIMIT %s
+            """, (state["id"], end, CHAT_BATCH))
+            rows = cursor.fetchall()
+            for r in rows:
+                if r['messageChan'] in channels and r['datetimeMSG'] and r['datetimeMSG'].year == year:
+                    _chat_add(state, r['authorID'], r['messageChan'], r['messageContent'], r['datetimeMSG'], members)
+            if rows:
+                state["id"] = rows[-1]['messageID']
+            if len(rows) < CHAT_BATCH:
+                more = False
+                break
+            time.sleep(.2)  # visitors go first
+        state["done"] = state["done"] or not more
+        _wrapped_save(cursor, year, WRAPPED_CHAT, state)
+        return more
+    finally:
+        connection.close()
+
+
+def _chat_answer(state, names):
+    """The counts of the members for the website, or None when not everything is counted yet."""
+    if not state or not state.get("done"):
+        return None
+    people = {}
+    for user, person in state["people"].items():
+        if int(user) in names and person["n"]:
+            words = person["w"]
+            people[names[int(user)]] = {
+                "n": person["n"], "w": {key: words[key] for key in words if key not in CHAT_HABITS},
+                "p": {game: [count, best, round(total / count, 1)] for game, (count, best, total, _) in person["p"].items()},
+                "h": {"streak": person["d"][2], "days": person["d"][3], "silence": person["k"], "pinged": person["g"],
+                      **{key: words[key] for key in CHAT_HABITS if key in words}},
+            }
+    return {"people": people, "total": state["total"],
+            "months": {key: value for key, value in state["months"].items() if key not in CHAT_HABITS}}
+
+
 def _wrapped_numbers(cursor, year):
     """The answer for the website, from the copies and the clan's own tables."""
     cursor.execute("SELECT name, data FROM wrapped_copies WHERE year = %s AND name <> %s", (year, WRAPPED_ANSWER))
     accounts = {row['name']: _runeprofile_unpack(row['data']) for row in cursor.fetchall()}
-    clan = accounts.pop(WRAPPED_CLAN, {})
+    clan, chat = accounts.pop(WRAPPED_CLAN, {}), accounts.pop(WRAPPED_CHAT, None)
     for account in accounts.values():
         account.pop('raw', None)
     dates = (_wrapped_month(year, 0), _wrapped_month(year, 12))
@@ -5555,6 +5733,16 @@ def _wrapped_numbers(cursor, year):
     except mysql.connector.Error as err:  # the table is missing, or this user may not read it
         print(f"No voice totals: {err}")
         voice = {}
+    try:  # hours muted, streamed and in voice at all
+        cursor.execute("""
+            SELECT userId, SUM(mutedSeconds) AS muted, SUM(streamSeconds) AS streamed, SUM(vcSeconds) AS total
+            FROM sanity2.userdaily WHERE day >= %s AND day < %s GROUP BY userId
+        """, dates)
+        mic = {names[row['userId']]: [round(float(row[key] or 0) / 3600, 1) for key in ('muted', 'streamed', 'total')]
+               for row in cursor.fetchall() if row['userId'] in names}
+    except mysql.connector.Error as err:
+        print(f"No muted hours: {err}")
+        mic = {}
 
     cursor.execute("""
         SELECT u.displayName, SUM(p.points) AS total FROM sanity2.pointtracker p
@@ -5591,8 +5779,8 @@ def _wrapped_numbers(cursor, year):
             _wrapped_epoch(row['submittedDate']) if row['submittedDate'] else None, row['status']]
            for row in cursor.fetchall() if row['time']]
     return {"year": year, "savedAt": int(time.time()), "accounts": accounts, "ehb": clan.get('ehb') or {},
-            "log": clan.get('log') or {}, "messages": messages, "voice": voice, "points": points,
-            "diary": diary, "drops": drops, "pbs": pbs}
+            "log": clan.get('log') or {}, "messages": messages, "voice": voice, "mic": mic,
+            "points": points, "diary": diary, "drops": drops, "pbs": pbs, "chat": _chat_answer(chat, names)}
 
 
 def _wrapped_renew(year, wait=0, now=False):
@@ -5630,7 +5818,11 @@ def _wrapped_loop():
             if today.month in (12, 1):
                 year = today.year - (today.month == 1)
                 _wrapped_renew(year)
-                more = _wrapped_round(year)
+                try:
+                    more = _wrapped_chat(year)
+                except Exception as err:  # the rest goes on without it
+                    print(f"Could not count the messages for Wrapped: {err}")
+                more = _wrapped_round(year) or more
                 if busy and not more:
                     _wrapped_renew(year, now=True)
         except Exception as err:
@@ -5644,7 +5836,7 @@ threading.Thread(target=_wrapped_loop, daemon=True).start()
 
 @app.route('/api/wrapped/<int:year>', methods=['GET'])
 def get_wrapped(year):
-    """{accounts: {account: {h, b, m}}, ehb, log, messages, voice, points, diary, drops, pbs} of a year.
+    """{accounts: {account: {h, b, m}}, ehb, log, messages, voice, mic, points, diary, drops, pbs, chat} of a year.
     An answer that is too old is still sent, and renewed after that, so nobody has to wait."""
     if not WRAPPED_FIRST <= year <= datetime.datetime.utcnow().year:
         return jsonify({"error": "There is no Wrapped for this year"}), 404

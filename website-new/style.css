@@ -340,6 +340,9 @@ select, .in { min-height: 44px; padding: 0 .9rem; background: var(--pan2); color
 .wr-f { display: block; margin: 1.4rem 0 0; width: min(100%, 420px); } .wr-f label { display: block; margin-bottom: .4rem; font-weight: 600; } .wr-f input { width: 100%; height: 52px; } .wr-f .find-list { left: 0; right: 0; width: auto; max-height: 230px; overflow: auto; } .wr-h { overflow: visible; }
 .wr-tops { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; margin-block: 1.6rem; } .wr-tops .panel { margin: 0; } .wr-tops h2 { margin-bottom: .7rem; } .wr-d { display: flex; align-items: center; gap: 1rem; padding: 1rem 1.2rem; background: var(--pan); }
 .wr-bar { background: linear-gradient(90deg, #155068, #0b1322); } .wr-bar .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .8rem 2rem; padding-block: 1.1rem; } .wr-bar h2 { font-size: 1.9rem; }
+/* What the clan talked about per month, and lists without a picture */
+.wr-l.no li { grid-template-columns: minmax(0, 1fr) auto; min-height: 56px; }
+.wr-mo { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-block: 1rem 1.6rem; } .wr-mo li { display: grid; gap: .25rem; align-content: start; padding: 1rem 1.2rem; background: var(--pan); } .wr-mo span { color: var(--mu); font-weight: 600; } .wr-mo b { font: 800 1.7rem/1.05 var(--dis); color: var(--gold); } .wr-mo small { font-size: .98rem; color: var(--tx); }
 /* Two members: the search field opens upwards, and the rival next to the member */
 .wr-type + p { margin-top: 1.2rem !important; } .wr-in .wr-f { margin-top: .6rem; } .wr-in .wr-f .find-list { top: auto; bottom: 56px; z-index: 6; }
 .wr-v > div { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-bottom: .9rem; } .wr-v > div b { font: 900 4rem/1 var(--dis); } .wr-v > div span:not(.ava) { font-weight: 600; } .wr-v .ava { width: 72px; height: 72px; }

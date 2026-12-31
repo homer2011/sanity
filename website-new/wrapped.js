@@ -65,8 +65,13 @@ function wrapClan(y) {
     for (const x of pt.filter(inY)) add("points", x.n, x.p);
     const diary = S ? (S.diary || []).map(([n, p, note, t]) => ({ n, p, note, t: t * 1000 })) : pt.filter((x) => inY(x) && x.p > 0 && /diary/i.test(x.note)), carry = wrapCarries(diary, P);
     for (const r of carry) for (const w in r.by) add("carries", w, 1);
+    const chat = S?.chat || null; // what the messages are about. Only the clan's server knows that
+    for (const n in chat?.people || {}) {
+      const c = chat.people[n]; for (const k in c.h) add("h." + k, n, c.h[k]);
+      for (const k in c.p) { const [count, top, avg] = c.p[k]; if (k === "rngdle") add("p." + k, n, top); else if (count >= PUZZLE_MIN) add("p." + k, n, avg); }
+    }
     const E = evs.filter(Boolean); for (const e of E) for (const p of e.players) add("events", p.name, p.pts);
-    return { y, a, b, over: Date.now() >= b, L, A, per, all: D, D: dy, P, py, runs: py.filter((x) => fresh.has(x.id)), rec, E, inY, diary, carry }; // runs: the ones that were a PB for at least one in the team
+    return { y, a, b, over: Date.now() >= b, L, A, per, all: D, D: dy, P, py, runs: py.filter((x) => fresh.has(x.id)), rec, E, inY, diary, carry, chat, mic: S?.mic || {} }; // runs: the ones that were a PB for at least one in the team
   })();
   WRAPS[y] = { t: Date.now(), p }; p.catch(() => delete WRAPS[y]); return p;
 }
@@ -86,6 +91,40 @@ const WRAP_TYPES = {
   log: ["new collection log slots", "Slot Addict", "The Hoarder", "Green Log Degenerate", "The Bin Raider", "The Collector"],
   events: ["tile points in the bingos", "The Tile Goblin", "Bingo Nan", "The Event Hunter", "Sweats for a Badge", "Sleeps After the Bingo"],
 };
+// The subjects the server counts in the messages (CHAT_WORDS in flaskApp.py), and what to say about whoever can't stop
+const TALK = {
+  cats: ["Cats", "Probably typed with one on the keyboard"], dogs: ["Dogs", "Who's a good member?"], food: ["Food", "Always eating, never sharing"], drinks: ["Beer and pubs", "Cheers"], coffee: ["Coffee", "Blood type: espresso"],
+  football: ["Football", "It's coming home. Next time"], gym: ["The gym", "Do you even raid?"], sleep: ["Sleep", "And still online at 3 am"], work: ["Work", "Paid to be on Discord"], movies: ["Movies and series", "No spoilers please"], music: ["Music", "Pass the aux"],
+  weather: ["The weather", "Has not been outside to check"], cars: ["Cars", "Run energy is for the poor"], holiday: ["Holidays", "Still did the dailies"], money: ["Money", "Real money, for once"], games: ["Other games", "Traitor"], christmas: ["Christmas", "Is it December yet?"],
+  deadman: ["Deadman", "Sit"], leagues: ["Leagues", "The main game can wait"], hunt: ["The Hunt", "Still looking"], tob: ["Theatre of Blood", "Lives there"], cox: ["Chambers of Xeric", "One more raid"], toa: ["Tombs of Amascut", "Raid level: too high"], nex: ["Nex", "Split or FFA?"], doom: ["Doom of Mokhaiotl", "One delve deeper"], yama: ["Yama", "Signed the contract"], colosseum: ["Colosseum and Inferno", "Good luck with the last wave"],
+  diary: ["The clan diary", "Just one more time"], bingo: ["Bingo", "Is it bingo yet?"], purples: ["Purples", "It was a white light again"], luck: ["Luck", "It is never a skill issue"], ironman: ["Ironmen", "Yes, we know. Everybody knows"], puzzles: ["Daily puzzles", "The dailies that matter"],
+};
+const PUZZLES = { maptap: "MapTap", krillion: "Krillion", rngdle: "RNGdle" }, PUZZLE_MIN = 5; // results before an average counts
+// Habits in the chat: [the lowest number that is worth a line, what it is]
+const HABITS = { streak: [7, "days in a row with a message"], silence: [5, "times the last message before an hour of silence"], pinged: [50, "pings from clan members"], gz: [10, "messages with gz"], ffs: [10, "messages with ffs"], swear: [25, "messages with a swear word"] };
+// The subjects of a member, the most unusual one first: { k, v: messages, x: times the clan average }. A few messages about
+// something rare weigh less than a lot about something common
+function talkOf(C, n) {
+  const P = C.chat?.people, p = P?.[n]; if (!p) return [];
+  C.chat.sum ??= Object.values(P).reduce((o, q) => { o.n += q.n; for (const k in q.w) o.w[k] = (o.w[k] || 0) + q.w[k]; return o; }, { n: 0, w: {} });
+  const all = C.chat.sum; return Object.entries(p.w).filter(([k]) => TALK[k]).map(([k, v]) => { const e = all.w[k] * p.n / all.n; return { k, v, x: v / e, z: (v - e) / Math.sqrt(e) }; }).sort((a, b) => b.z - a.z);
+}
+// The two subjects of every month that stand out the most against the rest of the year
+const talkMonths = (c) => {
+  const all = sum(c.total, (v) => v); return c.total.map((n, i) => Object.entries(c.months).filter(([k, v]) => TALK[k] && v[i] >= 40).map(([k, v]) => { const e = sum(v, (x) => x) * n / all; return { k, v: v[i], z: (v[i] - e) / Math.sqrt(e) }; }).filter((x) => x.z > 2).sort((a, b) => b.z - a.z).slice(0, 2));
+};
+// Hours in words that say more
+const inLife = (h, i) => { const [n, w] = pick([[40, "full work weeks, without pay"], [8, "flights from London to New York"], [11.4, "times all the Lord of the Rings films, extended"], [2, "football matches, breaks included"]], i); return h / n < 2 ? "" : `<p>That is ${num(h / n)} ${w}</p>`; };
+// The longest time between two drops, in hours bossed. Only when the member was bossing in every month of it, so a break is
+// not a dry spell. The hours are known per month, so they are about right
+function drySpell(C, u, D) {
+  const m = Array.from({ length: 12 }, (_, i) => sum(u.rsns, (n) => C.A[womKey(n)]?.m?.[i] || 0)), end = Math.min(Date.now(), C.b), T = [...D].sort((a, b) => a.t - b.t);
+  return T.map((x, i) => {
+    const next = T[i + 1], b = next?.t ?? end, days = (b - x.t) / 864e5; let h = 0, on = days >= 14;
+    for (let j = 0; j < 12; j++) { const s = Date.UTC(C.y, j, 1), e = Math.min(end, Date.UTC(C.y, j + 1, 1)), part = (Math.min(b, e) - Math.max(x.t, s)) / 864e5; if (part <= 0) continue; h += m[j] * part * 864e5 / (e - s); if (part >= 4 && m[j] < 8) on = false; }
+    return { a: x.t, b, next, days, h, on };
+  }).filter((x) => x.on && x.h >= 30).sort((a, b) => b.h - a.h)[0];
+}
 // Pictures on the slide with messages: { june: [files], own: { name: file } }. They are only on the server, not in git.
 // Without that folder the slide has no picture
 const WRAP_PICS = "wrapped-pics/", wrapPics = () => wrapPics.p ??= json(WRAP_PICS + "pics.json").catch(() => ({}));
@@ -94,6 +133,12 @@ const pick = (l, i) => l[Math.abs(i) % l.length];
 const WRAP_HOME = { theatre_of_blood: "Verzik's Stalker", chambers_of_xeric: "Olm's Stepchild", tombs_of_amascut: "The Tomb Raider", tombs_of_amascut_expert: "The Tomb Raider", the_fractured_archive: "The Archive Rat" };
 // Titles for something special. h: hours bossed. s: 0 is the best of the clan, 1 the last one, or not in the list at all
 const WRAP_ODD = [
+  ({ hab }) => hab.silence?.n === 1 && ["The Chat Killer", `${num(hab.silence.v)} times the last message before an hour of silence`],
+  ({ hab }) => hab.pinged?.n === 1 && ["Wanted, Dead or Online", `Pinged ${num(hab.pinged.v)} times by clan members`],
+  ({ hab }) => hab.gz?.n === 1 && ["The Hype Machine", `Said gz ${num(hab.gz.v)} times`],
+  ({ hab }) => hab.ffs?.n === 1 && ["Keyboard Smasher", `${num(hab.ffs.v)} times ffs`],
+  ({ hab }) => hab.swear?.n === 1 && ["The Swear Jar", `${num(hab.swear.v)} messages with a swear word`],
+  ({ hab }) => hab.streak?.n === 1 && ["Never Logs Off", `${num(hab.streak.v)} days in a row with a message`],
   ({ s, h }) => h >= 100 && s.ehb < .4 && s.loot > .6 && ["Dry as a Camel's Arse", `${num(h)} hours bossed and hardly a drop`],
   ({ s, v }) => s.messages < .2 && s.ehb > .7 && ["All Talk, No Kills", `${num(v.messages)} messages, ${num(v.ehb || 0)} hours bossed`],
   ({ s, v }) => s.voice < .2 && s.ehb > .7 && ["Just Here for the Gossip", `${num(v.voice)} hours in voice, ${num(v.ehb || 0)} hours bossed`],
@@ -101,6 +146,7 @@ const WRAP_ODD = [
   ({ rode, v }) => rode > 4 && rode > (v.carries || 0) && ["Professional Backpack", `Carried through ${rode} diary times`],
   ({ boss, h }) => boss && h >= 100 && boss[1] > h * .75 && [WRAP_HOME[boss[2]] || "One-Trick Pony", `${num(boss[1])} of ${num(h)} hours at ${boss[0]}`],
   ({ mate }) => mate && mate[1] > 9 && mate[1] > mate[2] * .6 && ["Joined at the Hip", `${mate[1]} of ${mate[2]} drops and PBs with ${mate[0]}`],
+  ({ talk }) => talk && talk.v >= 20 && talk.x >= 4 && [`Professor of ${TALK[talk.k][0].replace(/^The /, "the ")}`, `${num(talk.v)} messages about it, ${num(talk.x)} times the clan average`],
 ];
 function wrapType(C, name, o = {}) {
   const all = Object.keys(WRAP_TYPES).map((k) => ({ k, ...wrapPlace(C, k, name) })), l = all.filter((x) => x.v).map((x) => ({ ...x, s: (x.n - 1) / x.of })).sort((a, b) => a.s - b.s || b.of - a.of);
@@ -110,7 +156,7 @@ function wrapType(C, name, o = {}) {
   const [x0, ...T] = WRAP_TYPES[l[0].k];
   if (l[0].n === 1) return { t: T[0], x: `Number 1 of the clan in ${x0}` };
   const s = Object.fromEntries(all.map((x) => [x.k, x.v ? (x.n - 1) / x.of : 1])), v = Object.fromEntries(all.map((x) => [x.k, x.v]));
-  for (const f of WRAP_ODD) { const r = f({ ...o, s, v, h: v.ehb || 0 }); if (r) return { t: r[0], x: r[1] }; }
+  for (const f of WRAP_ODD) { const r = f({ hab: {}, ...o, s, v, h: v.ehb || 0 }); if (r) return { t: r[0], x: r[1] }; }
   if (l[0].s >= .8) return quiet;
   const good = l.filter((x) => x.s < .2);
   if (good.length > 3) return { t: pick(["The All-rounder", "The Show-off", "Main Character Syndrome", "Teacher's Pet"], l[0].n), x: `In the top 20% of the clan in ${good.length} of ${all.length} things` };
@@ -237,12 +283,12 @@ async function wrapSlides(u, C, other) {
   const [R0, times, got, log, year] = await Promise.all([api("/ranks", 60).then(rows).catch(() => []), api("/diarytimes", 60).catch(() => []), dropRows(u, memberDrops(C.all.filter(C.inY), n)).catch(() => []), rankLog().catch(() => []), Promise.race([wrapYear(u, C).catch(() => []), late])]);
   const D = C.D.filter(mine).sort((a, b) => b.v - a.v), runs = pbRuns(C.P, n).filter((p) => p.pb && C.inY(p)), ran = C.runs.filter(mine), mates = {};
   for (const x of [...D, ...ran]) for (const w of new Set(x.who.map(nameOf))) if (!is(w) && userOf(w)) mates[w] = (mates[w] || 0) + 1;
-  const M = Object.entries(mates).sort((a, b) => b[1] - a[1]), ranks = R0.filter((r) => r.id > 0), full = diaryDone(C, times, n), type = wrapType(C, n, { full, mate: M[0] && [...M[0], D.length + ran.length], boss: topBoss(year), rode: C.carry.filter((r) => r.who.includes(n)).length });
+  const M = Object.entries(mates).sort((a, b) => b[1] - a[1]), ranks = R0.filter((r) => r.id > 0), full = diaryDone(C, times, n), talk = talkOf(C, n), hab = Object.fromEntries(Object.keys(HABITS).map((k) => [k, at("h." + k)])), type = wrapType(C, n, { full, hab, talk: talk[0], mate: M[0] && [...M[0], D.length + ran.length], boss: topBoss(year), rode: C.carry.filter((r) => r.who.includes(n)).length });
   slide("start", `<p class="lead">Sanity Wrapped ${C.y}</p><h1 class="huge fit">${esc(n)}</h1><p class="wr-t">${rankIcon(u.rank_name)}${esc(cap(u.rank_name))}, in the clan since ${date(Date.parse(u.joinDate))}</p>${C.over ? "" : `<p class="mu">${C.y} is not over yet. These are the numbers until today.</p>`}`, { side: `<div class="model" ${u.rsns.length ? `data-model="${esc(u.rsns.join("|"))}"` : ""}><p class="model-note">Loading character</p><button class="model-pause" hidden></button></div>` });
 
   const own = sum(year, (x) => x.d.h), h = own >= .5 ? { ...at("ehb"), v: Math.max(own, at("ehb")?.v || 0) } : at("ehb");
   if (h) {
-    slide("hours", `<h2>Hours bossed</h2>${big(num(h.v), h.v >= 48 ? `hours, or ${dec(h.v / 24)} days without a break` : "hours")}${placeText(h)}`, { side: '<div data-later></div><p class="mu">Efficient hours (EHB) from WiseOldMan</p>', later: () => wrapMonths(u, C).then((l) => Math.max(...l) >= 1 ? monthBars(l, "hours") : "") });
+    slide("hours", `<h2>Hours bossed</h2>${big(num(h.v), h.v >= 48 ? `hours, or ${dec(h.v / 24)} days without a break` : "hours")}${placeText(h)}${inLife(h.v, n.length)}`, { side: '<div data-later></div><p class="mu">Efficient hours (EHB) from WiseOldMan</p>', later: () => wrapMonths(u, C).then((l) => Math.max(...l) >= 1 ? monthBars(l, "hours") : "") });
     slide("boss", '<h2>Favourite boss</h2><div data-later></div>', { later: () => wrapBosses(u, C).then((l) => {
       if (!l.length) return '<p class="wr-t">No kills were counted.</p>';
       const [f, ...r] = l, mx = f.h || 1; return `${bossM(f.m, 900, "boss")}<p class="wr-w">${esc(bossName(f.m))}</p>${big(num(f.kc), `kills in ${num(f.h)} hours`)}${r.length ? `<ol class="wr-l">${r.slice(0, 3).map((b) => `<li>${ico(bossIcon(b.m))}<span>${esc(bossName(b.m))}</span><b>${num(b.kc)}</b><i style="width:${b.h / mx * 100}%"></i></li>`).join("")}</ol>` : ""}<p>${l.length} different ${l.length === 1 ? "boss" : "bosses"} in ${C.y}</p>`;
@@ -250,13 +296,16 @@ async function wrapSlides(u, C, other) {
   }
   const d = at("drops");
   if (d) {
+    const again = () => Object.values(items).sort((a, b) => b.c - a.c || b.v - a.v)[0];
     const loot = at("loot"), clan = at("clan"), days = {}; for (const x of D) (days[new Date(x.t).toDateString()] ??= []).push(x);
     const items = {}; for (const x of D) { const i = itemId(x.notes); if (i) { const e = items[i] ??= { x, c: 0, v: 0 }; e.c++; e.v += x.v; } }
     const lucky = Object.values(days).sort((a, b) => b.length - a.length)[0];
-    slide("drops", `<h2>Drops</h2>${big(num(d.v), `${d.v === 1 ? "drop" : "drops"}${loot ? `, worth ${gp(loot.v * 1e6)}${D.some((x) => x.who.length > 1) ? " before the split" : ""}` : ""}`)}${placeText(loot || d, loot ? ", by value" : "")}${clan ? `<p>${clan.v === d.v ? "All of them" : num(clan.v)} together with clan members</p>` : ""}${lucky.length > 2 ? `<p>Best day: ${date(lucky[0].t)}, with ${lucky.length} drops</p>` : ""}`,
+    slide("drops", `<h2>Drops</h2>${big(num(d.v), `${d.v === 1 ? "drop" : "drops"}${loot ? `, worth ${gp(loot.v * 1e6)}${D.some((x) => x.who.length > 1) ? " before the split" : ""}` : ""}`)}${placeText(loot || d, loot ? ", by value" : "")}${clan ? `<p>${clan.v === d.v ? "All of them" : num(clan.v)} together with clan members</p>` : ""}${lucky.length > 2 ? `<p>Best day: ${date(lucky[0].t)}, with ${lucky.length} drops</p>` : ""}${again()?.c > 4 ? `<p>Again and again: ${esc(dropName(again().x))}, ${again().c} times</p>` : ""}`,
       { side: `<ul class="wr-i">${Object.values(items).sort((a, b) => b.v - a.v).slice(0, 12).map(({ x, c, v }) => `<li data-tip="${c > 1 ? c + "x " : ""}${esc(dropName(x))}${v ? ", " + gp(v * 1e6) + (c > 1 ? " together" : "") : ""}">${v ? `<span>${gp(v * 1e6)}</span>` : ""}${ico(itemId(x.notes), dropName(x))}${c > 1 ? `<b>${c}x</b>` : ""}</li>`).join("")}</ul>` });
     if (D[0].v > 0) { const w = D[0].who.filter((x) => !is(x)); slide("best", `<h2>Best drop</h2><p class="wr-w">${esc(dropName(D[0]))}</p>${big(gp(D[0].v * 1e6), `on ${date(D[0].t)}`)}${w.length ? `<p>With ${names(w)}</p>` : ""}`, { side: `<div class="wr-big">${ico(itemId(D[0].notes))}</div>` }); }
   }
+  const dry = d && drySpell(C, u, D);
+  if (dry) slide("dry", `<h2>Longest dry spell</h2>${big(num(dry.days), dry.next ? "days without a drop" : "days without a drop, and counting")}<p>${dry.next ? `${date(dry.a)} to ${date(dry.b)}` : `Since ${date(dry.a)}`}, with about ${num(dry.h)} hours bossed</p>${dry.days > 60 ? "<p>That unlucky, or did you forget to post them?</p>" : dry.next ? "" : "<p>Have you tried being lucky?</p>"}`, dry.next && itemId(dry.next.notes) ? { side: `<p class="lead">Ended by ${esc(dropName(dry.next))}</p><div class="wr-big">${ico(itemId(dry.next.notes))}</div>` } : {});
   const pets = got.filter((r) => r.pet && C.inY(r));
   if (pets.length) slide("pets", `<h2>Pets</h2>${big(num(pets.length), pets.length === 1 ? "new pet" : "new pets")}<p>${pets.slice(0, 6).map((r) => esc(cap1(r.item))).join(", ")}${pets.length > 6 ? ` and ${pets.length - 6} more` : ""}</p>`, { side: `<ul class="wr-i few">${pets.slice(0, 6).map((r) => `<li data-tip="${esc(r.item)}">${ico(r.icon, r.item)}</li>`).join("")}</ul>` });
   const p = at("points"), changes = log.filter((c) => c.n === n), steps = rankSteps(log, n).filter((c) => C.inY(c)), start = steps[0]?.a;
@@ -310,7 +359,26 @@ async function wrapSlides(u, C, other) {
   const daysIn = Math.max(1, (Math.min(Date.now(), C.b) - Math.max(C.a, Date.parse(u.joinDate) || 0)) / 864e5);
   const m = at("messages"), june = C.y === 2026 && m && best(C.per.messages[n]) === 5 && C.per.messages[n][5] > 100, pics = m ? await wrapPics() : {}, solo = pics.own?.[n], pic = solo || (june && pick(pics.june || [], Math.random() * 1e6 | 0));
   if (m) slide("messages", `<h2>Messages in Discord</h2>${big(num(m.v), m.v === 1 ? "message" : "messages")}${placeText(m)}${m.v / daysIn >= 1 ? `<p>${num(m.v / daysIn)} every day</p>` : ""}${june ? `<p>June was the busiest month. Probably hatewatching Deadman: All Stars</p>` : ""}${pic ? `<img class="wr-pic" src="${WRAP_PICS + enc(pic)}" alt="" onerror="this.remove()">` : ""}${solo ? `<p class="mu">Only ${esc(n)} gets this one</p>` : ""}`, { side: monthBars(C.per.messages[n], "messages") });
-  const v = at("voice"); if (v && v.v >= 1) slide("voice", `<h2>In voice</h2>${big(num(v.v), v.v >= 48 ? `hours, or ${dec(v.v / 24)} days in a row` : "hours")}${placeText(v)}`, { side: monthBars(C.per.voice[n], "hours") });
+  const f1 = talk.find((x) => x.v >= 8 && x.x >= 1.5);
+  if (f1) {
+    const l = [...talk].sort((a, b) => b.v - a.v).slice(0, 6), rank = Object.values(C.chat.people).filter((p) => (p.w[f1.k] || 0) > f1.v).length + 1;
+    slide("talk", `<h2>Can't shut up about</h2><p class="wr-w">${TALK[f1.k][0]}</p>${big(num(f1.v), `messages, ${f1.x < 10 ? dec(f1.x) : num(f1.x)} times the clan average`)}${rank === 1 ? "<p>Number 1 in the clan</p>" : ""}<p>${TALK[f1.k][1]}</p>`,
+      { side: l.length > 1 ? `<p class="lead">Most messages about</p><ol class="wr-l no">${l.map((x) => `<li><span>${TALK[x.k][0]}</span><b>${num(x.v)}</b><i style="width:${x.v / l[0].v * 100}%"></i></li>`).join("")}</ol>` : "" });
+  }
+  const pz = Object.entries(C.chat?.people[n]?.p || {}).filter(([k]) => PUZZLES[k]).sort((a, b) => b[1][0] - a[1][0]), pzn = sum(pz, (x) => x[1][0]);
+  if (pzn > 2) {
+    const first = pz.find(([k]) => at("p." + k)?.n === 1 && at("p." + k).of > 2);
+    slide("puzzles", `<h2>Daily puzzles</h2>${big(num(pzn), "results posted")}${first ? `<p class="wr-t">Number 1 of the clan in ${PUZZLES[first[0]]}</p>` : ""}<p>Mostly ${PUZZLES[pz[0][0]]}</p>`,
+      { side: `<ol class="wr-l no">${pz.map(([k, [c, top, avg]]) => { const x = at("p." + k); return `<li><span>${PUZZLES[k]}<small>${c === 1 ? "Once" : `${c} times`}, best ${num(top)}${c > 1 && k !== "rngdle" ? `, average ${num(avg)}` : ""}</small></span>${x ? `<b>${x.n}<small> of ${x.of}</small></b>` : ""}</li>`; }).join("")}</ol><p class="mu">Places by average, from ${PUZZLE_MIN} results. RNGdle by the best one, it is all luck anyway</p>` });
+  }
+  const hb = Object.keys(HABITS).map((k) => ({ k, ...hab[k] })).filter((x) => x.v >= HABITS[x.k][0]).sort((a, b) => a.n / a.of - b.n / b.of);
+  if (hb.length) {
+    const every = hab.streak?.v >= Math.floor((Math.min(Date.now(), C.b) - C.a) / 864e5);
+    slide("habits", `<h2>Habits in the chat</h2>${big(num(hb[0].v), HABITS[hb[0].k][1])}${placeText(hb[0])}${every ? `<p class="wr-t">Wrote something every single day of ${C.y}</p>` : ""}`,
+      { side: hb.length > 1 ? `<ol class="wr-l no">${hb.slice(1).map((x) => `<li><span>${num(x.v)} ${HABITS[x.k][1]}</span><b>${x.n}<small> of ${x.of}</small></b></li>`).join("")}</ol>` : "" });
+  }
+  const [mute, screen, inVc] = C.mic[n] || [0, 0, 0], quiet = mute >= 10 && mute / inVc >= .2;
+  const v = at("voice"); if (v && v.v >= 1) slide("voice", `<h2>In voice</h2>${big(num(v.v), v.v >= 48 ? `hours, or ${dec(v.v / 24)} days in a row` : "hours")}${placeText(v)}${quiet ? `<p>Muted for ${num(mute)} hours, ${num(mute / inVc * 100)}% of the time${mute / inVc > .6 ? ". Great listener" : ""}</p>` : ""}${screen >= 10 ? `<p>${num(screen)} hours of screen sharing${screen >= 200 ? ". Basically a TV channel" : ""}</p>` : ""}`, { side: monthBars(C.per.voice[n], "hours") });
   const g = at("log"); const slots = got.filter((r) => r.clog && r.icon && C.inY(r)).slice(0, 12);
   if (g) slide("log", `<h2>Collection log</h2>${big(num(g.v), g.v === 1 ? "new slot" : "new slots")}${placeText(g)}`, { side: slots.length && `<ul class="wr-i">${slots.map((r) => `<li data-tip="${esc(r.item)}">${ico(r.icon, r.item)}</li>`).join("")}</ul>` });
   const T = [...D, ...runs].map((x) => new Date(x.t));
@@ -428,9 +496,11 @@ function wrapHome(y) {
   fill($("#wr-c"), wrapClan(y), (C, el) => {
     const all = (k) => sum(Object.values(C.L[k] || {}), (v) => v), top = (k, t, f = num) => C.L[k] ? `<section class="panel"><h2>${t}</h2>${barList(Object.entries(C.L[k]).map(([name, v]) => ({ name, v })).sort((a, b) => b.v - a.v).slice(0, 5), f)}</section>` : "", fig = (t, v) => v ? `<div><dt>${t}</dt><dd>${v}</dd></div>` : "";
     const D = [...C.D].sort((a, b) => b.v - a.v)[0];
+    const talks = C.chat ? talkMonths(C.chat).map((l, i) => l.length ? `<li><span>${MONTHS[i]}</span><b>${TALK[l[0].k][0]}</b><small>${num(l[0].v)} messages${l[1] ? `. Also: ${TALK[l[1].k][0]}` : ""}</small></li>` : "").filter(Boolean) : [];
     el.innerHTML = `${C.over ? "" : `<p class="note">${y} is not over yet. These are the numbers until today.</p>`}<dl class="figs wide wr-g">${fig("Hours bossed", num(all("ehb"))) + fig("Drops", num(C.D.length)) + fig("Value of all drops", gp(sum(C.D, (d) => d.v) * 1e6)) + fig("Clan records broken", num(C.rec.length)) + fig("PBs submitted", num(C.py.length)) + fig("Diary carries", num(C.carry.length)) + fig("Messages in Discord", num(all("messages"))) + fig("Hours in voice", num(all("voice"))) + fig("New log slots", num(all("log")))}</dl>
       ${D ? `<p class="wr-d">${ico(itemId(D.notes))}<span>Best drop of the year: <b>${esc(dropName(D))}</b>, ${gp(D.v * 1e6)}, by ${names(D.who)} on ${date(D.t)}</span></p>` : ""}
-      <div class="wr-tops">${top("ehb", "Hours bossed")}${top("loot", "Value of drops", (v) => gp(v * 1e6))}${top("clan", "Drops with the clan")}${top("pbs", "New PBs")}${top("carries", "Diary carries")}${top("messages", "Messages")}${top("voice", "Hours in voice")}${top("log", "New log slots")}${top("events", "Tile points", dec)}</div>
+      <div class="wr-tops">${top("ehb", "Hours bossed")}${top("loot", "Value of drops", (v) => gp(v * 1e6))}${top("clan", "Drops with the clan")}${top("pbs", "New PBs")}${top("carries", "Diary carries")}${top("messages", "Messages")}${top("voice", "Hours in voice")}${top("log", "New log slots")}${top("events", "Tile points", dec)}${Object.keys(PUZZLES).map((k) => top("p." + k, k === "rngdle" ? "RNGdle, best result" : `${PUZZLES[k]}, average`)).join("")}${top("h.swear", "The swear jar")}</div>
+      ${talks.length ? `<h2>What the clan talked about</h2><ol class="wr-mo">${talks.join("")}</ol>` : ""}
       <p class="faint">Only members who are in the clan now are counted in the lists.</p>`;
   }, `Loading ${y}. The first time takes a few seconds`);
 }
