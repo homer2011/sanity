@@ -29,7 +29,7 @@ Files
                December and January. For a new year: change WRAP_YEAR at the top,
                the menu item in index.html, and the month the front page shows it (wrapBar in app.js)
                The titles of members (The Chatterbox) are in WRAP_TYPES and WRAP_ODD
-               The titles of two members (Driver and Luggage) are in duoType, the texts for a rival in RIVAL
+               The titles of two members (Driver and Luggage) are in duoType
                The subjects of messages are in TALK, the words for them in CHAT_WORDS in flaskApp.py
   wrapped-pics Pictures for the slide with messages, not in git. pics.json has the list: june (members with most
                messages in June 2026 get one of these) and own (a picture for one member)

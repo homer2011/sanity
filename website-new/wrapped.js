@@ -192,27 +192,6 @@ const VERSUS = { ehb: "hours bossed", points: "clan points", loot: "in drops", d
 const vsNum = (k, v = 0) => k === "loot" && v ? gp(v * 1e6) : num(v);
 // Who is better in what: [list, number of a, number of b]
 const versus = (C, a, b) => Object.keys(VERSUS).map((k) => [k, C.L[k]?.[a] || 0, C.L[k]?.[b] || 0]).filter(([, x, y]) => x >= .5 || y >= .5);
-// The lists for a rival, with the lowest number that counts, and what to say when the rival is ahead or behind
-const RIVAL = {
-  points: [200, "One more diary carry would have done it", "Close enough to hear the breathing"],
-  ehb: [20, "One skipped shower would have done it", "Sleeping is not an option anymore"],
-  loot: [100, "One decent drop would have done it", "One lucky drop and it is over"],
-  messages: [200, "A few more memes would have done it", "Time to type faster"],
-  voice: [20, "Never be the first to leave the call", "Do not hang up now"],
-};
-// Whoever is the closest in one of those lists: { k: list, w: name, v, x: their number, d: how far apart, above }
-function rivalOf(C, n) {
-  const l = [];
-  for (const k in RIVAL) { const v = C.L[k]?.[n]; if (v >= RIVAL[k][0]) for (const [w, x] of Object.entries(C.L[k])) if (w !== n) l.push({ k, w, v, x, d: Math.round(Math.abs(x - v) * 100) / 100, above: x > v }); }
-  return l.sort((a, b) => a.d / a.v - b.d / b.v)[0];
-}
-// How far apart, in words: ["18", "minutes bossed"]. The hours in voice are rounded per month, so those have no minutes
-function gap({ k, d }) {
-  if (k === "loot") return [d < .1 ? `${num(d * 1000)}K` : gp(d * 1e6), "in drops"];
-  if (k === "voice" && d < 1) return ["&lt;1", "hour in voice"];
-  const min = k === "ehb" && d < 1, v = Math.max(1, Math.round(min ? d * 60 : d));
-  return [num(v), min ? `${v === 1 ? "minute" : "minutes"} bossed` : v === 1 ? { points: "clan point", ehb: "hour bossed", messages: "message", voice: "hour in voice" }[k] : VERSUS[k]];
-}
 // Everything two members did together in a year
 function duoOf(C, a, b) {
   const both = (x) => [a, b].every((n) => x.who.some((w) => nameOf(w) === n)), D = C.D.filter(both).sort((x, y) => y.v - x.v), runs = C.runs.filter(both), B = pbBoards(C.P);
@@ -220,18 +199,16 @@ function duoOf(C, a, b) {
   const fast = Object.values(B).map((l) => { const i = l.findIndex(both); return { n: i + 1, of: l.length, p: l[i] }; }).filter((x) => x.p && C.inY(x.p)).sort((x, y) => x.n - y.n || y.of - x.of)[0];
   const ride = (x, y) => C.carry.filter((r) => r.by[x] && r.who.includes(y)).length, team = (e, n) => e.players.find((p) => nameOf(p.name) === n)?.team;
   const met = C.E.map((e) => ({ e, a: team(e, a), b: team(e, b) })).filter((x) => x.a && x.b);
-  const near = [rivalOf(C, a), rivalOf(C, b)].find((r, i) => r?.w === [b, a][i]);
-  return { a, b, D, runs, n: D.length + runs.length, worth: sum(D, (d) => d.v), fast, rides: [[a, b, ride(a, b)], [b, a, ride(b, a)]].filter((r) => r[2]).sort((x, y) => y[2] - x[2]), carry: C.carry.filter((r) => r.by[a] && r.by[b]).length, same: met.filter((x) => x.a === x.b).map((x) => x.e), other: met.filter((x) => x.a !== x.b).map((x) => x.e), near, vs: versus(C, a, b) };
+  return { a, b, D, runs, n: D.length + runs.length, worth: sum(D, (d) => d.v), fast, rides: [[a, b, ride(a, b)], [b, a, ride(b, a)]].filter((r) => r[2]).sort((x, y) => y[2] - x[2]), carry: C.carry.filter((r) => r.by[a] && r.by[b]).length, same: met.filter((x) => x.a === x.b).map((x) => x.e), other: met.filter((x) => x.a !== x.b).map((x) => x.e), vs: versus(C, a, b) };
 }
 // The title of two members, the first one that fits
-function duoType({ n, D, runs, worth, rides: [r], near, same, other }) {
+function duoType({ n, D, runs, worth, rides: [r], same, other }) {
   const all = n === 1 ? "One drop or PB together" : `${num(n)} drops and PBs together`;
   if (r?.[2] > 2) return ["Driver and Luggage", `${r[0]} carried ${r[1]} through ${r[2]} diary times`];
   if (n >= 30) return ["Old Married Couple", all];
   if (worth >= 3000) return ["Partners in Loot", `${gp(worth * 1e6)} in drops together`];
   if (runs.length > 2 && runs.length > D.length) return ["Fast and Spurious", `${runs.length} PBs together`];
   if (n >= 10) return ["Two Idiots, One Raid", all];
-  if (near && n < 5) return ["Arch-Rivals", near.d ? `Only ${gap(near).join(" ").replace("&lt;1", "a part of an")} apart` : `Exactly the same: ${vsNum(near.k, near.v)} ${VERSUS[near.k]}`];
   if (n >= 4) return ["Partners in Grind", all];
   if (n > 1) return ["It's Complicated", all];
   if (n) return ["One-Hit Wonder", all];
@@ -387,12 +364,6 @@ async function wrapSlides(u, C, other) {
     const i = best(H), hh = (x) => String(x % 24).padStart(2, "0") + ":00";
     slide("time", `<h2>Best time to play</h2><p class="wr-n"><b>${hh(i)}</b><span>to ${hh(i + 1)}</span></p><p>${H[i]} drops and PBs in this hour</p><p>Best day of the week: ${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][best(W)]}</p>`, { side: columns(H, H.map((_, x) => String(x)), `Drops and PBs per hour of the day: ${H.map((x, j) => `${hh(j)} ${x}`).join(", ")}`, 3) + '<p class="mu">When drops and PBs were submitted, in your own time zone</p>' });
   }
-  const f = rivalOf(C, n);
-  if (f) {
-    const vs = versus(C, n, f.w), [mine2, theirs] = [vs.filter(([, a, b]) => a > b).length, vs.filter(([, a, b]) => b > a).length], [g1, g2] = gap(f), pl = [n, f.w].map((x) => wrapPlace(C, f.k, x).n);
-    slide("rival", `<h2>Rival</h2><p class="wr-w fit">${who(f.w)}</p>${f.d ? big(g1, `${g2} ${f.above ? "ahead" : "behind"}`) : `<p class="wr-t">Exactly the same: ${vsNum(f.k, f.v)} ${VERSUS[f.k]}</p>`}${pl[0] === pl[1] ? "" : `<p>Place ${pl[1]} in the clan, against place ${pl[0]} for ${esc(n)}</p>`}${f.d / f.v < .1 ? `<p>${RIVAL[f.k][f.above ? 1 : 2]}</p>` : ""}<p><a class="btn ghost" href="${wrapLink(n, C.y)}/with/${enc(f.w)}">Card of these two</a></p>`,
-      { side: `<div class="wr-v"><div>${ava(n)}<b>${mine2}</b><span>to</span><b>${theirs}</b>${ava(f.w)}</div><ol>${vs.map(([k, a, b]) => `<li${k === f.k ? ' class="on"' : ""}><b${a > b ? ' class="w"' : ""}>${vsNum(k, a)}</b><span>${VERSUS[k]}</span><b${b > a ? ' class="w"' : ""}>${vsNum(k, b)}</b></li>`).join("")}</ol></div>` });
-  }
   const facts = [h && [num(h.v), "hours bossed"], loot(at("loot")), d && [num(d.v), d.v === 1 ? "drop" : "drops"], q && [num(q.v), q.v === 1 ? "new PB" : "new PBs"], y?.v > 4 && [num(y.v), "diary carries"], m && [num(m.v), "messages"], v && v.v >= 1 && [num(v.v), "hours in voice"], g && [num(g.v), "new log slots"], p && [num(p.v), "clan points"]].filter(Boolean).slice(0, 6);
   slide("end", `<p class="lead">${esc(n)}, also known as</p><h2 class="huge wr-type">${type.t}</h2><p class="wr-t">${type.x}</p><div class="row"><button class="btn" data-copy>Copy link</button><button class="btn ghost" data-pic="copy" hidden>Copy picture</button><button class="btn ghost" data-pic="save">Save picture</button></div><p class="wr-ok" role="status"></p><p><a href="#wrapped">The year of the clan</a></p>`, { side: WRAP_CANVAS, card: { n, C, type, facts, u, name: n } });
   return S;
@@ -408,7 +379,7 @@ async function drawCard(cv, { y, seed, label, facts }, back, front) {
   cv.setAttribute("aria-label", `${label}. ${facts.map((f) => f.join(" ")).join(", ")}`);
   const svg = (s) => picOf("data:image/svg+xml," + enc(s.replace("<svg ", `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" `)));
   const [bg, fg] = await Promise.all([...scene("dawn", seed, W, H, .3).map(svg), ...['900 90px "Big Shoulders Display"', "600 34px Barlow"].map((f) => document.fonts.load(f).catch(() => {}))]);
-  const text = (s, x, y1, px, font, col, max = W - x - 60) => { do { c.font = font(px); } while (c.measureText(s).width > max && (px -= 4) > 20); c.fillStyle = col; c.fillText(s, x, y1); };
+  const text = (s, x, y1, px, font, col, max = W - x - 60) => { do { c.font = font(px); } while (c.measureText(s).width > max && (px -= 4) > 20); c.fillStyle = col; c.fillText(s, x, y1.call ? y1(px) : y1); };
   const D = (px) => `900 ${px}px ${dis}`, B = (px) => `600 ${px}px ${body}`, o = { c, W, H, text, D, B };
   c.fillStyle = "#050913"; c.fillRect(0, 0, W, H); if (bg) c.drawImage(bg, 0, 0, W, H);
   back?.(o); if (fg) c.drawImage(fg, 0, 0, W, H);
@@ -417,24 +388,33 @@ async function drawCard(cv, { y, seed, label, facts }, back, front) {
   facts.forEach(([a, b], i) => { const x = 60 + i % 3 * 330, y1 = H - 310 + (i / 3 | 0) * 170; text(a, x, y1, 92, D, "#eefbff", 300); text(b, x, y1 + 44, 32, B, "#a9b8cd", 300); });
   text("sanityosrs.com", 60, H - 36, 32, B, "#22d3ee");
 }
-const cardTitle = ({ text, D, B }, name, { t, x }) => { text(name, 60, 250, 150, D, "#eefbff"); text(t, 60, 345, 84, D, "#fbbf24"); text(x, 60, 398, 34, B, "#e9f1fa"); };
+// The Discord picture of a member for on a card, null without one
+const faceOf = async (n) => { const u = (await api("/discordProfileUrl", 60).catch(() => [])).find((x) => x.displayName === n)?.discordProfileImageUrl; return u ? picOf(u.replace(/([?&]size=)\d+/, "$1512")) : null; };
+// In a circle, with the first letter of the name when there is no picture
+function face({ c, D }, pic, n, x, y, r, ring, col) {
+  c.fillStyle = col; c.beginPath(); c.arc(x, y, r + ring, 0, 7); c.fill(); c.save(); c.beginPath(); c.arc(x, y, r, 0, 7); c.clip(); c.fillStyle = "#15233a"; c.fillRect(x - r, y - r, 2 * r, 2 * r);
+  if (pic) c.drawImage(pic, x - r, y - r, 2 * r, 2 * r); else { c.textAlign = "center"; c.font = D(r * 1.15); c.fillStyle = "#a5f3fc"; c.fillText([...n][0].toUpperCase(), x, y + r * .41); }
+  c.restore();
+}
+const cardTitle = (o, name, { t, x }, pic) => {
+  const { text, D, B } = o;
+  if (pic) { face(o, pic, name, 129, 196, 64, 5, "#22d3ee"); text(name, 224, (px) => 196 + px * .36, 150, D, "#eefbff"); } else text(name, 60, 250, 150, D, "#eefbff");
+  text(t, 60, 345, 84, D, "#fbbf24"); text(x, 60, 398, 34, B, "#e9f1fa");
+};
 async function wrapCard(cv, { n, C, type, facts, u }) {
-  const top = await wrapBosses(u, C).catch(() => []), art1 = top.find((b) => BOSS_ART[b.m]), pic = art1 && await picOf(art(BOSS_ART[art1.m].replace(/ /g, "_") + ".png", 700));
+  const me = faceOf(n), top = await wrapBosses(u, C).catch(() => []), art1 = top.find((b) => BOSS_ART[b.m]), pic = art1 && await picOf(art(BOSS_ART[art1.m].replace(/ /g, "_") + ".png", 700));
+  const own = await me;
   await drawCard(cv, { y: C.y, seed: n.length + 2, label: `${n}, Sanity Wrapped ${C.y}. ${type.t}`, facts }, ({ c, W }) => {
     if (pic) { const k = Math.min(620 / pic.width, 620 / pic.height); c.drawImage(pic, W - pic.width * k - 30, 640 - pic.height * k / 2, pic.width * k, pic.height * k); }
-  }, (o) => cardTitle(o, n, type));
+  }, (o) => cardTitle(o, n, type, own));
 }
 // Two members: their Discord pictures next to each other, with the best drop they had together
 async function duoCard(cv, { duo: { a, b, D }, C, type, facts }) {
-  const l = await api("/discordProfileUrl", 60).catch(() => []), id = D[0]?.v > 0 && itemId(D[0].notes), of = (n) => { const u = l.find((x) => x.displayName === n)?.discordProfileImageUrl; return u ? picOf(u.replace(/([?&]size=)\d+/, "$1512")) : null; };
-  const [pa, pb, item] = await Promise.all([of(a), of(b), id ? picOf(`https://static.runelite.net/cache/item/icon/${+id}.png`) : null]);
+  const id = D[0]?.v > 0 && itemId(D[0].notes);
+  const [pa, pb, item] = await Promise.all([faceOf(a), faceOf(b), id ? picOf(`https://static.runelite.net/cache/item/icon/${+id}.png`) : null]);
   await drawCard(cv, { y: C.y, seed: a.length + b.length, label: `${a} and ${b}, Sanity Wrapped ${C.y}. ${type.t}, ${type.x}`, facts }, null, (o) => {
-    const { c, D: font } = o, r = 200, y = 655; cardTitle(o, `${a} & ${b}`, type);
-    for (const [n, p, x, col] of [[a, pa, 355, "#22d3ee"], [b, pb, 725, "#fbbf24"]]) {
-      c.fillStyle = col; c.beginPath(); c.arc(x, y, r + 9, 0, 7); c.fill(); c.save(); c.beginPath(); c.arc(x, y, r, 0, 7); c.clip(); c.fillStyle = "#15233a"; c.fillRect(x - r, y - r, 2 * r, 2 * r);
-      if (p) c.drawImage(p, x - r, y - r, 2 * r, 2 * r); else { c.textAlign = "center"; c.font = font(230); c.fillStyle = "#a5f3fc"; c.fillText([...n][0].toUpperCase(), x, y + 82); }
-      c.restore();
-    }
+    const { c } = o; cardTitle(o, `${a} & ${b}`, type);
+    face(o, pa, a, 355, 655, 200, 9, "#22d3ee"); face(o, pb, b, 725, 655, 200, 9, "#fbbf24");
     if (item) { c.fillStyle = "#050913"; c.beginPath(); c.arc(540, 800, 88, 0, 7); c.fill(); c.imageSmoothingEnabled = false; c.drawImage(item, 540 - item.width * 1.75, 800 - item.height * 1.75, item.width * 3.5, item.height * 3.5); c.imageSmoothingEnabled = true; }
   });
 }
