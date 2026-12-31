@@ -5772,8 +5772,10 @@ def _wrapped_numbers(cursor, year):
         GROUP BY s.Id, submitter_u.displayName, s.notes, s.value, st.name, s.submittedDate
         ORDER BY s.Id DESC
     """, dates)
+    rows = cursor.fetchall()
+    _add_members(cursor, rows)
     drops = [[row['Id'], row['submitter'], row['member_names'], row['notes'], int(row['value'] or 0), row['status'],
-              _wrapped_epoch(row['submittedDate'])] for row in cursor.fetchall()]
+              _wrapped_epoch(row['submittedDate'])] for row in rows]
     cursor.execute(PERSONAL_BESTS_QUERY)
     pbs = [[row['submissionId'], row['boss_name'], row['scale'], row['time'], row['member_names'],
             _wrapped_epoch(row['submittedDate']) if row['submittedDate'] else None, row['status']]
