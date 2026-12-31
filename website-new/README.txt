@@ -25,8 +25,14 @@ Files
   calc.js      PB format, ranks, activity, events, matching drops to log items
   scene.js     the landscapes
   parade.js    the walking characters on the front page, and their backgrounds
-  wrapped.js   Wrapped, the year in slides (#wrapped). For a new year: change WRAP_YEAR at the top,
+  wrapped.js   Wrapped, the year in slides (#wrapped). Its numbers come from /api/wrapped, which collects them in
+               December and January. For a new year: change WRAP_YEAR at the top,
                the menu item in index.html, and the month the front page shows it (wrapBar in app.js)
+               The titles of members (The Chatterbox) are in WRAP_TYPES and WRAP_ODD
+               The titles of two members (Driver and Luggage) are in duoType
+               The subjects of messages are in TALK, the words for them in CHAT_WORDS in flaskApp.py
+  wrapped-pics Pictures for the slide with messages, not in git. pics.json has the list: june (members with most
+               messages in June 2026 get one of these) and own (a picture for one member)
   app.js       all pages. EVENT_BOSS near the top picks the boss picture per event
   items.js     item icons and boss pictures
   archive/     finished events, already worked out
