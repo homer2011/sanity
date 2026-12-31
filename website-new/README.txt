@@ -28,6 +28,7 @@ Files
   wrapped.js   Wrapped, the year in slides (#wrapped). Its numbers come from /api/wrapped, which collects them in
                December and January. For a new year: change WRAP_YEAR at the top,
                the menu item in index.html, and the month the front page shows it (wrapBar in app.js)
+               The titles of members (The Chatterbox) are in WRAP_TYPES and WRAP_ODD
   app.js       all pages. EVENT_BOSS near the top picks the boss picture per event
   items.js     item icons and boss pictures
   archive/     finished events, already worked out

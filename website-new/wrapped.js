@@ -23,6 +23,13 @@ const wrapLog = async (all, key, path, shrink, n, a) => {
 const womKey = (n) => normName(n).replace(/-/g, " ");
 // The answer of the clan's own server, or null
 const wrapSaved = (y) => api(`/wrapped/${y}`, 10).catch(() => null);
+// Diary carries. Everybody who carried gets points for the run, and an elite and a master time in one run are two rows of points.
+// Since July 2026 the note has the number of the PB. Whoever is in that PB without points is the one who was carried
+function wrapCarries(diary, P) {
+  const o = {}, pb = new Map(P.map((p) => [p.id, p]));
+  for (const x of diary) if (pointKind(x) === "carry") { const i = +/\bpb #(\d+)/i.exec(x.note)?.[1] || 0, r = o[i || x.t + x.note] ??= { p: pb.get(i), by: {} }, w = nameOf(x.n); r.by[w] = (r.by[w] || 0) + x.p; }
+  return Object.values(o).map((r) => ({ ...r, who: [...new Set((r.p?.who || []).map(nameOf))].filter((w) => !r.by[w]) }));
+}
 // What everybody did in a year: { list: { ehb, log, messages, ... }, each { name: number } }. Null when a source gives no answer
 const WRAPS = {};
 function wrapClan(y) {
@@ -55,8 +62,10 @@ function wrapClan(y) {
     for (const d of dy) for (const w of new Set(d.who.map(nameOf))) { add("drops", w, 1); add("loot", w, d.v); if (d.who.filter((x) => userOf(x)).length > 1) add("clan", w, 1); }
     for (const u of USERS) { const r = pbRuns(P, u.displayName).filter((x) => x.pb && inY(x)); if (r.length) add("pbs", u.displayName, r.length); }
     for (const x of pt.filter(inY)) add("points", x.n, x.p);
+    const diary = S ? (S.diary || []).map(([n, p, note, t]) => ({ n, p, note, t: t * 1000 })) : pt.filter((x) => inY(x) && x.p > 0 && /diary/i.test(x.note)), carry = wrapCarries(diary, P);
+    for (const r of carry) for (const w in r.by) add("carries", w, 1);
     const E = evs.filter(Boolean); for (const e of E) for (const p of e.players) add("events", p.name, p.pts);
-    return { y, a, b, over: Date.now() >= b, L, A, per, all: D, D: dy, P, py, rec, E, inY };
+    return { y, a, b, over: Date.now() >= b, L, A, per, all: D, D: dy, P, py, rec, E, inY, diary, carry };
   })();
   WRAPS[y] = { t: Date.now(), p }; p.catch(() => delete WRAPS[y]); return p;
 }
@@ -64,15 +73,50 @@ function wrapClan(y) {
 const wrapPlace = (C, k, name) => { const l = C.L[k], v = l?.[name]; if (!v) return null; const all = Object.values(l); return { v, n: all.filter((x) => x > v).length + 1, of: all.length }; };
 // Only a place in the best half is worth a line
 const placeText = (p, by = "") => !p.n || p.n > Math.ceil(p.of / 2) ? "" : `<p>${p.n === 1 ? "Number 1" : `Place ${p.n} of ${p.of}`} in the clan${by}</p>`;
-// The type of a member: where they stand highest, compared with how many members did it too
-const WRAP_TYPES = { ehb: ["The Grinder", "hours bossed"], voice: ["The Voice", "hours in voice"], messages: ["The Chatterbox", "messages"], loot: ["The Lucky One", "value of drops"], clan: ["The Team Player", "drops with the clan"], pbs: ["The Speedrunner", "new PBs"], log: ["The Collector", "new collection log slots"], events: ["The Event Hunter", "tile points in the bingos"] };
-function wrapType(C, name) {
-  const l = Object.keys(WRAP_TYPES).map((k) => ({ k, ...wrapPlace(C, k, name) })).filter((x) => x.v).map((x) => ({ ...x, s: (x.n - 1) / x.of })).sort((a, b) => a.s - b.s || b.of - a.of);
-  if (!l.length || l[0].s >= .8) return { t: "The Mystery", x: "A quiet year in the clan" };
+// The title of a member. The first name is for number 1 of the clan, the rest of the list shares the others
+const WRAP_TYPES = {
+  ehb: ["hours bossed", "The No-Lifer", "Allergic to Grass", "Arse-Shaped Chair", "Married to the Boss", "The Grinder", "What Is a Shower?"],
+  voice: ["hours in voice", "Never Shuts Up", "The Heavy Breather", "Discord Furniture", "The Hot Mic", "The Voice", "Push to Never Stop Talking"],
+  messages: ["messages", "The Chatterbox", "Shitposter General", "Verbal Diarrhoea", "The Yapper", "The Keyboard Warrior", "Cannot Be Muted"],
+  loot: ["value of drops", "Lucky Bastard", "Spooned Since Birth", "The Loot Goblin", "The Walking Bank", "RNG's Favourite Child"],
+  clan: ["drops with the clan", "The Team Player", "Friends With Benefits", "The Split Enjoyer", "The Party Animal", "Never Raids Alone"],
+  pbs: ["new PBs", "The Speedrunner", "Premature Finisher", "The Tick Goblin", "In and Out in Two Minutes", "The Speed Demon"],
+  carries: ["diary carries", "The Taxi Driver", "Back Pain", "The Forklift", "The Babysitter", "The Pack Mule"],
+  log: ["new collection log slots", "Slot Addict", "The Hoarder", "Green Log Degenerate", "The Bin Raider", "The Collector"],
+  events: ["tile points in the bingos", "The Tile Goblin", "Bingo Nan", "The Event Hunter", "Sweats for a Badge", "Sleeps After the Bingo"],
+};
+const pick = (l, i) => l[Math.abs(i) % l.length];
+// Titles for something special. h: hours bossed. s: 0 is the best of the clan, 1 the last one, or not in the list at all
+const WRAP_ODD = [
+  ({ s, h }) => h >= 100 && s.ehb < .4 && s.loot > .6 && ["Dry as a Camel's Arse", `${num(h)} hours bossed and hardly a drop`],
+  ({ s, v }) => s.messages < .2 && s.ehb > .7 && ["All Talk, No Kills", `${num(v.messages)} messages, ${num(v.ehb || 0)} hours bossed`],
+  ({ s, v }) => s.voice < .2 && s.ehb > .7 && ["Just Here for the Gossip", `${num(v.voice)} hours in voice, ${num(v.ehb || 0)} hours bossed`],
+  ({ s, v }) => s.ehb < .2 && s.messages > .6 && s.voice > .6 && ["Silent but Deadly", `${num(v.ehb)} hours bossed, ${plural(v.messages || 0, "message")}`],
+  ({ rode, v }) => rode > 4 && rode > (v.carries || 0) && ["Professional Backpack", `Carried through ${rode} diary times`],
+  ({ boss, h }) => boss && h >= 100 && boss[1] > h * .6 && ["One-Trick Pony", `${num(boss[1])} of ${num(h)} hours at ${boss[0]}`],
+  ({ mate }) => mate && mate[1] > 9 && mate[1] > mate[2] * .6 && ["Joined at the Hip", `${mate[1]} of ${mate[2]} drops and PBs with ${mate[0]}`],
+];
+function wrapType(C, name, o = {}) {
+  const all = Object.keys(WRAP_TYPES).map((k) => ({ k, ...wrapPlace(C, k, name) })), l = all.filter((x) => x.v).map((x) => ({ ...x, s: (x.n - 1) / x.of })).sort((a, b) => a.s - b.s || b.of - a.of);
+  if (o.full) return { t: "The Diary Lunatic", x: `Beat every diary time there is, ${o.full} points` };
+  const quiet = { t: pick(["The Ghost", "The Mystery", "The Houseplant", "Gone Fishing", "Milk Run Since January"], name.length), x: "A quiet year in the clan" };
+  if (!l.length) return quiet;
+  const [x0, ...T] = WRAP_TYPES[l[0].k];
+  if (l[0].n === 1) return { t: T[0], x: `Number 1 of the clan in ${x0}` };
+  const s = Object.fromEntries(all.map((x) => [x.k, x.v ? (x.n - 1) / x.of : 1])), v = Object.fromEntries(all.map((x) => [x.k, x.v]));
+  for (const f of WRAP_ODD) { const r = f({ ...o, s, v, h: v.ehb || 0 }); if (r) return { t: r[0], x: r[1] }; }
+  if (l[0].s >= .8) return quiet;
   const good = l.filter((x) => x.s < .2);
-  if (l[0].n > 1 && good.length > 3) return { t: "The All-rounder", x: `In the top 20% of the clan in ${good.length} of ${Object.keys(WRAP_TYPES).length} things` };
-  const [t, x] = WRAP_TYPES[l[0].k]; return { t, x: l[0].n === 1 ? `Number 1 of the clan in ${x}` : l[0].s < .5 ? `Place ${l[0].n} of ${l[0].of} in ${x}` : `Best at: ${x}` };
+  if (good.length > 3) return { t: pick(["The All-rounder", "The Show-off", "Main Character Syndrome", "Teacher's Pet"], l[0].n), x: `In the top 20% of the clan in ${good.length} of ${all.length} things` };
+  return { t: pick(T.slice(1), l[0].n), x: l[0].s < .5 ? `Place ${l[0].n} of ${l[0].of} in ${x0}` : `Best at: ${x0}` };
 }
+// The boss with the most hours, from the years of all accounts: [name, hours]
+const topBoss = (year) => { const o = {}; for (const { d } of year) for (const m in d.b) o[m] = (o[m] || 0) + d.b[m][1]; const [m, h] = Object.entries(o).sort((a, b) => b[1] - a[1])[0] || []; return m && [bossName(m), h]; };
+// All diary points there are, when a member had every time of the diary at its highest tier before the end of the year. Otherwise 0
+const diaryDone = (C, times, name) => {
+  const B = Object.fromEntries(bestPbs(C.P.filter((p) => p.t < C.b), name).map((p) => [p.b + "|" + p.n, p.s]));
+  return times.length && times.every((d) => tierOf(times, d.name, +d.scale, B[d.name + "|" + d.scale] ?? Infinity) >= d.maxDifficulty) ? sum(times, (d) => TIER_POINTS[d.maxDifficulty - 1] || 0) : 0;
+};
 // The year of every account of a member, { h: hours, b: { boss: [kills, hours] } }. From the clan's server, and from
 // WiseOldMan for an account that is not there yet
 const wrapYear = (u, C) => perRsn(u, async (n) => C.A[womKey(n)] || missing(wom(`/players/${enc(n)}/gained?${yearRange(C.y)}`)).then((d) => d && {
@@ -91,6 +135,23 @@ const wrapMonths = async (u, C) => {
   return Array.from({ length: 12 }, (_, i) => sum(l, (x) => x.d[i] || 0));
 };
 
+/* ---------- The mountain of ranks ---------- */
+// The trail goes up from rank to rank, left and right in turn. ups: the ranks reached this year, now: the rank at the end of it
+function climb(ranks, n, start, ups, now) {
+  const ids = ranks.map((r) => r.id).sort((a, b) => a - b), N = ids.length - 1, W = 400, H = 440, R = rng(7), end = Math.max(start, ups.at(-1)?.b || 0);
+  const at = (id) => { const i = Math.max(0, ids.indexOf(id)), k = i / N; return [W * (.5 + (i === N ? 0 : (i % 2 ? 1 : -1) * (.23 - .19 * k))), 412 - 312 * k]; };
+  // The rock: five points per row, from the summit down. The left side gets the light, and the top has snow
+  const P = Array.from({ length: 9 }, (_, j) => { const k = j / 8, w = k ** .85 * 196, y = 84 + k * (H - 80); return [-1, -.5, 0, .5, 1].map((x) => [W / 2 + x * w + (j && x ? (R() - .5) * 22 : j * (R() - .5) * 5), y + (j ? (R() - .5) * 16 : 0)]); });
+  let rock = ""; const tri = (a, b, c, i, j) => { const col = mix(mix(...(i < 2 ? ["#2a7f98", "#8fdcec"] : ["#0d3145", "#1f6780"]), R() * .55 + (i % 2 ? 0 : .12)), "#f2fdff", j < 2 ? .8 : j === 2 && R() > .5 ? .55 : 0); rock += `<path d="M${[a, b, c].map((p) => p.map((v) => v.toFixed(1)).join(" ")).join("L")}z" fill="${col}" stroke="${col}"/>`; };
+  for (let j = 0; j < 8; j++) for (let i = 0; i < 4; i++) { const [a, b, c, d] = [P[j][i], P[j][i + 1], P[j + 1][i + 1], P[j + 1][i]]; if ((i + j) % 2) { tri(a, b, d, i, j); tri(b, c, d, i, j); } else { tri(a, b, c, i, j); tri(a, c, d, i, j); } }
+  const line = (a, b, c) => { const l = ids.filter((i) => i >= a && i <= b); return l.length > 1 ? `<path class="${c}" pathLength="1" d="M${l.map((i) => at(i).map((v) => v.toFixed(1)).join(" ")).join("L")}"/>` : ""; };
+  const pos = (id) => `left:${(at(id)[0] / W * 100).toFixed(1)}%;top:${(at(id)[1] / H * 100).toFixed(1)}%`, side = (id) => ids.indexOf(id) % 2 ? "r" : "l";
+  const stops = [{ b: start, to: ranks.find((r) => r.id === start)?.name || "" }, ...ups];
+  return `<div class="cl"><svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${rock}${line(end, ids[N], "cl-0")}${line(ids[0], start, "cl-1")}${line(start, end, "cl-2")}${ids.map((i) => { const [x, y] = at(i); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" class="${i <= end ? "on" : ""}"/>`; }).join("")}</svg>
+    <ol>${stops.map((c, i) => `<li class="${side(c.b)}" style="${pos(c.b)};--d:${(i * .28 + .3).toFixed(2)}s">${rankIcon(c.to)}<span><b>${esc(cap(c.to))}</b><small>${c.t ? date(c.t).replace(/ \d{4}$/, "") : ups.length ? "Start" : "All year"}</small></span></li>`).join("")}</ol>
+    <div class="cl-me ${end === ids[N] && now === end ? "top" : ""}" style="${pos(ids.includes(now) ? now : ids[0])};--d:${(stops.length * .28 + .3).toFixed(2)}s">${ava(n)}</div></div>`;
+}
+
 /* ---------- The slides of a member ---------- */
 const big = (v, unit) => `<p class="wr-n"><b data-up>${v}</b><span>${unit}</span></p>`;
 const best = (l) => l.indexOf(Math.max(...l));
@@ -101,8 +162,10 @@ async function wrapSlides(u, C) {
   const n = u.displayName, k = normName(n), S = [], is = (w) => normName(nameOf(w)) === k, mine = (x) => x.who.some(is), at = (key) => wrapPlace(C, key, n), slide = (id, html, o = {}) => S.push({ id, html, ...o });
   // Without the clan's server the lists only have the accounts in the WiseOldMan group. Then the number of a member still has all their accounts, when WiseOldMan answers in time
   const late = new Promise((ok) => setTimeout(ok, 5000, []));
-  const [rows, log, year] = await Promise.all([dropRows(u, memberDrops(C.all.filter(C.inY), n)).catch(() => []), rankLog().catch(() => []), Promise.race([wrapYear(u, C).catch(() => []), late])]);
-  const D = C.D.filter(mine).sort((a, b) => b.v - a.v), runs = pbRuns(C.P, n).filter((p) => p.pb && C.inY(p)), type = wrapType(C, n);
+  const [R0, times, got, log, year] = await Promise.all([api("/ranks", 60).then(rows).catch(() => []), api("/diarytimes", 60).catch(() => []), dropRows(u, memberDrops(C.all.filter(C.inY), n)).catch(() => []), rankLog().catch(() => []), Promise.race([wrapYear(u, C).catch(() => []), late])]);
+  const D = C.D.filter(mine).sort((a, b) => b.v - a.v), runs = pbRuns(C.P, n).filter((p) => p.pb && C.inY(p)), mates = {};
+  for (const x of [...D, ...runs]) for (const w of new Set(x.who.map(nameOf))) if (!is(w) && userOf(w)) mates[w] = (mates[w] || 0) + 1;
+  const M = Object.entries(mates).sort((a, b) => b[1] - a[1]), ranks = R0.filter((r) => r.id > 0), full = diaryDone(C, times, n), type = wrapType(C, n, { full, mate: M[0] && [...M[0], D.length + runs.length], boss: topBoss(year), rode: C.carry.filter((r) => r.who.includes(n)).length });
   slide("start", `<p class="lead">Sanity Wrapped ${C.y}</p><h1 class="huge fit">${esc(n)}</h1><p class="wr-t">${rankIcon(u.rank_name)}${esc(cap(u.rank_name))}, in the clan since ${date(Date.parse(u.joinDate))}</p>${C.over ? "" : `<p class="mu">${C.y} is not over yet. These are the numbers until today.</p>`}`, { side: `<div class="model" ${u.rsns.length ? `data-model="${esc(u.rsns.join("|"))}"` : ""}><p class="model-note">Loading character</p><button class="model-pause" hidden></button></div>` });
 
   const own = sum(year, (x) => x.d.h), h = own >= .5 ? { ...at("ehb"), v: Math.max(own, at("ehb")?.v || 0) } : at("ehb");
@@ -116,18 +179,29 @@ async function wrapSlides(u, C) {
   const d = at("drops");
   if (d) {
     const loot = at("loot"), clan = at("clan"), days = {}; for (const x of D) (days[new Date(x.t).toDateString()] ??= []).push(x);
-    const items = {}; for (const x of D) { const i = itemId(x.notes); if (i) (items[i] ??= { x, c: 0 }).c++; }
+    const items = {}; for (const x of D) { const i = itemId(x.notes); if (i) { const e = items[i] ??= { x, c: 0, v: 0 }; e.c++; e.v += x.v; } }
     const lucky = Object.values(days).sort((a, b) => b.length - a.length)[0];
     slide("drops", `<h2>Drops</h2>${big(num(d.v), `${d.v === 1 ? "drop" : "drops"}${loot ? `, worth ${gp(loot.v * 1e6)}${D.some((x) => x.who.length > 1) ? " before the split" : ""}` : ""}`)}${placeText(loot || d, loot ? ", by value" : "")}${clan ? `<p>${clan.v === d.v ? "All of them" : num(clan.v)} together with clan members</p>` : ""}${lucky.length > 2 ? `<p>Best day: ${date(lucky[0].t)}, with ${lucky.length} drops</p>` : ""}`,
-      { side: `<ul class="wr-i">${Object.values(items).sort((a, b) => b.x.v - a.x.v).slice(0, 12).map(({ x, c }) => `<li data-tip="${esc(dropName(x))}${x.v ? ", " + gp(x.v * 1e6) : ""}">${ico(itemId(x.notes), dropName(x))}${c > 1 ? `<b>${c}x</b>` : ""}</li>`).join("")}</ul>` });
+      { side: `<ul class="wr-i">${Object.values(items).sort((a, b) => b.v - a.v).slice(0, 12).map(({ x, c, v }) => `<li data-tip="${c > 1 ? c + "x " : ""}${esc(dropName(x))}${v ? ", " + gp(v * 1e6) + (c > 1 ? " together" : "") : ""}">${v ? `<span>${gp(v * 1e6)}</span>` : ""}${ico(itemId(x.notes), dropName(x))}${c > 1 ? `<b>${c}x</b>` : ""}</li>`).join("")}</ul>` });
     if (D[0].v > 0) { const w = D[0].who.filter((x) => !is(x)); slide("best", `<h2>Best drop</h2><p class="wr-w">${esc(dropName(D[0]))}</p>${big(gp(D[0].v * 1e6), `on ${date(D[0].t)}`)}${w.length ? `<p>With ${names(w)}</p>` : ""}`, { side: `<div class="wr-big">${ico(itemId(D[0].notes))}</div>` }); }
   }
-  const pets = rows.filter((r) => r.pet && C.inY(r));
+  const pets = got.filter((r) => r.pet && C.inY(r));
   if (pets.length) slide("pets", `<h2>Pets</h2>${big(num(pets.length), pets.length === 1 ? "new pet" : "new pets")}<p>${pets.slice(0, 6).map((r) => esc(cap1(r.item))).join(", ")}${pets.length > 6 ? ` and ${pets.length - 6} more` : ""}</p>`, { side: `<ul class="wr-i few">${pets.slice(0, 6).map((r) => `<li data-tip="${esc(r.item)}">${ico(r.icon, r.item)}</li>`).join("")}</ul>` });
-  const p = at("points"), steps = rankSteps(log, n).filter((c) => C.inY(c)), up = steps.length && steps.at(-1).b > steps[0].a;
+  const p = at("points"), changes = log.filter((c) => c.n === n), steps = rankSteps(log, n).filter((c) => C.inY(c)), start = steps[0]?.a;
   // Only the steps to a rank that was not reached before
-  let high = steps[0]?.a; const ups = steps.filter((c) => c.b > high && (high = c.b));
-  if (p || up) slide("points", `<h2>Clan points</h2>${p ? big(num(p.v), `points, ${num(+u.points || 0)} in total`) + placeText(p) : ""}${up ? `<p>From ${esc(cap(steps[0].was))} to ${esc(cap(ups.at(-1).to))}</p>` : ""}`, up ? { side: `<ol class="wr-r">${[{ to: steps[0].was }, ...ups].slice(-5).map((c) => `<li>${rankIcon(c.to)}<b>${esc(cap(c.to))}</b><span>${c.t ? date(c.t) : `Start of ${C.y}`}</span></li>`).join("")}</ol>` } : {});
+  let high = start; const ups = steps.filter((c) => c.b > high && (high = c.b)), now = steps.at(-1)?.b ?? changes.findLast((c) => c.t >= C.b)?.a ?? +u.rankId;
+  if (p || ups.length || full) {
+    const top = ups.at(-1), tier = Math.max(0, ...C.diary.filter((x) => is(x.n)).map((x) => TIERS.findIndex((t) => new RegExp(`^${t} diary completion`, "i").test(x.note)) + 1 || +/^diary tier (\d)/i.exec(x.note)?.[1] || 0)), name = (id) => esc(cap(ranks.find((r) => r.id === id)?.name || "")), last = Math.max(...ranks.map((r) => r.id));
+    const lone = full && USERS.filter((x) => diaryDone(C, times, x.displayName)).length === 1, first = top?.b === last && log.findLast((c) => c.b === last)?.n === n;
+    const say = [
+      top?.b === last && `<p class="wr-g">${rankIcon(top.to)}<span><b>${name(last)}. The top of the mountain.</b> ${first ? "The first one ever up here, and" : "The air is thin up here, and"} there is nothing left to climb.</span></p>`,
+      full && `<p class="wr-g">${tierIcon(5)}<span><b>Diary completionist.</b> Every time in the diary beaten, ${full} of ${full} points.${lone ? " The only one in the clan. Please go outside." : ""}</span></p>`,
+      top && top.b !== last && `<p>From ${name(start) || esc(cap(steps[0].was))} to ${name(top.b)}${ups.length > 1 ? `, ${ups.length} ranks up` : ""}${ups.length > 3 ? ". Skipped every tea break" : ""}</p>`,
+      !top && (now === last ? `<p>Still on top of the mountain, enjoying the view</p>` : now > 0 && name(now) && `<p>No climb this year, just a very long picnic at ${name(now)}</p>`),
+      !full && tier > 0 && `<p>Claimed the ${TIERS[tier - 1]} diary tier</p>`,
+    ];
+    slide("points", `<h2>Clan points</h2>${p ? big(num(p.v), `points, ${num(+u.points || 0)} in total`) + placeText(p) : ""}${say.filter(Boolean).join("")}`, ranks.length && now > 0 ? { side: climb(ranks, n, start ?? now, ups, now) } : {});
+  }
   const q = at("pbs");
   if (q) {
     const won = C.rec.filter((x) => mine(x.q)), faster = runs.filter((x) => x.d).sort((a, b) => a.d / (a.s - a.d) - b.d / (b.s - b.d))[0], B = pbBoards(C.P), i = (x) => pbInfo(x.b);
@@ -135,8 +209,13 @@ async function wrapSlides(u, C) {
     slide("pbs", `<h2>Personal bests</h2>${big(num(q.v), q.v === 1 ? "new PB" : "new PBs")}${placeText(q)}${won.length ? `<p class="wr-t">${plural(won.length, "clan record")} broken</p>` : ""}${faster ? `<p>Biggest step: ${esc(i(faster).n)}, ${size(faster.n).toLowerCase()}. ${pbTime(-faster.d)} faster, to ${pbTime(faster.s)}</p>` : ""}`,
       { side: top.length ? `<p class="lead">Best places in the hiscores</p><ol class="wr-l">${top.map(({ x }) => `<li>${ico(bossIcon(i(x.p).m))}<span>${esc(i(x.p).n)}, ${size(x.p.n).toLowerCase()}<small>${pbTime(x.p.s)}</small></span><b>${x.n}<small> of ${x.of}</small></b></li>`).join("")}</ol>` : "" });
   }
-  const mates = {}; for (const x of [...D, ...runs]) for (const w of new Set(x.who.map(nameOf))) if (!is(w) && userOf(w)) mates[w] = (mates[w] || 0) + 1;
-  const M = Object.entries(mates).sort((a, b) => b[1] - a[1]);
+  const y = at("carries");
+  if (y) {
+    const R = C.carry.filter((r) => r.by[n]), known = R.filter((r) => r.who.length), W = {}, B = {}; for (const r of known) { B[r.p.b] = (B[r.p.b] || 0) + 1; for (const w of r.who) W[w] = (W[w] || 0) + 1; }
+    const most = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]), l = most(W);
+    slide("carry", `<h2>Diary carries</h2>${big(num(y.v), y.v === 1 ? "carry" : "carries")}${placeText(y)}<p>${num(sum(R, (r) => r.by[n]))} clan points for a sore back</p>${known.length > 2 ? `<p>Usually at ${esc(pbInfo(most(B)[0][0]).n)}</p>` : ""}`,
+      { side: l.length ? `<p class="lead">Heaviest backpacks</p><ol class="wr-m">${l.slice(0, 5).map(([w, v]) => `<li>${ava(w)}<b>${who(w)}</b><span>${num(v)}</span></li>`).join("")}</ol>${known.length < R.length ? `<p class="mu">Who was carried is known for ${known.length} of the ${R.length} carries</p>` : ""}` : "" });
+  }
   if (M.length) slide("team", `<h2>Partner in crime</h2><p class="wr-w fit">${who(M[0][0])}</p>${big(num(M[0][1]), M[0][1] === 1 ? "drop or PB together" : "drops and PBs together")}<p>${M.length === 1 ? "The only clan member" : `One of ${M.length} clan members`} on the same drop or PB</p>`, { side: `<ol class="wr-m">${M.slice(0, 5).map(([w, v]) => `<li>${ava(w)}<b>${who(w)}</b><span>${num(v)}</span></li>`).join("")}</ol>` });
   const won = (await winners().catch(() => [])).filter((w) => String(w.d).includes(C.y) && new Set([n, ...u.rsns].map(hofKey)).size && w.who.some((x) => [n, ...u.rsns].some((r) => hofKey(r) === hofKey(x))));
   const played = C.E.map((e) => { const x = e.players.find((r) => normName(r.name) === k), l = e.players.filter((r) => r.in || r === x), t = x && e.teams.find((r) => r.id === x.team); return t && { e, x, t, place: e.teams.indexOf(t) + 1, mvp: l.indexOf(x) + 1, of: l.length }; }).filter(Boolean).sort((a, b) => a.place - b.place || a.mvp / a.of - b.mvp / b.of);
@@ -147,7 +226,7 @@ async function wrapSlides(u, C) {
   const daysIn = Math.max(1, (Math.min(Date.now(), C.b) - Math.max(C.a, Date.parse(u.joinDate) || 0)) / 864e5);
   const m = at("messages"); if (m) slide("messages", `<h2>Messages in Discord</h2>${big(num(m.v), m.v === 1 ? "message" : "messages")}${placeText(m)}${m.v / daysIn >= 1 ? `<p>${num(m.v / daysIn)} every day</p>` : ""}`, { side: monthBars(C.per.messages[n], "messages") });
   const v = at("voice"); if (v && v.v >= 1) slide("voice", `<h2>In voice</h2>${big(num(v.v), v.v >= 48 ? `hours, or ${dec(v.v / 24)} days in a row` : "hours")}${placeText(v)}`, { side: monthBars(C.per.voice[n], "hours") });
-  const g = at("log"); const slots = rows.filter((r) => r.clog && r.icon && C.inY(r)).slice(0, 12);
+  const g = at("log"); const slots = got.filter((r) => r.clog && r.icon && C.inY(r)).slice(0, 12);
   if (g) slide("log", `<h2>Collection log</h2>${big(num(g.v), g.v === 1 ? "new slot" : "new slots")}${placeText(g)}`, { side: slots.length && `<ul class="wr-i">${slots.map((r) => `<li data-tip="${esc(r.item)}">${ico(r.icon, r.item)}</li>`).join("")}</ul>` });
   const T = [...D, ...runs].map((x) => new Date(x.t));
   if (T.length > 4) {
@@ -155,8 +234,8 @@ async function wrapSlides(u, C) {
     const i = best(H), hh = (x) => String(x % 24).padStart(2, "0") + ":00";
     slide("time", `<h2>Best time to play</h2><p class="wr-n"><b>${hh(i)}</b><span>to ${hh(i + 1)}</span></p><p>${H[i]} drops and PBs in this hour</p><p>Best day of the week: ${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][best(W)]}</p>`, { side: columns(H, H.map((_, x) => String(x)), `Drops and PBs per hour of the day: ${H.map((x, j) => `${hh(j)} ${x}`).join(", ")}`, 3) + '<p class="mu">When drops and PBs were submitted, in your own time zone</p>' });
   }
-  const facts = [h && [num(h.v), "hours bossed"], loot(at("loot")), d && [num(d.v), d.v === 1 ? "drop" : "drops"], q && [num(q.v), q.v === 1 ? "new PB" : "new PBs"], m && [num(m.v), "messages"], v && v.v >= 1 && [num(v.v), "hours in voice"], g && [num(g.v), "new log slots"], p && [num(p.v), "clan points"]].filter(Boolean).slice(0, 6);
-  slide("end", `<p class="lead">${esc(n)} is</p><h2 class="huge wr-type">${type.t}</h2><p class="wr-t">${type.x}</p><div class="row"><button class="btn" data-copy>Copy link</button><button class="btn ghost" data-pic="copy" hidden>Copy picture</button><button class="btn ghost" data-pic="save">Save picture</button></div><p class="wr-ok" role="status"></p><p><a href="#wrapped">The year of the clan</a></p>`, { side: '<canvas class="wr-card" width="1080" height="1350" role="img"></canvas>', card: { n, C, type, facts, u } });
+  const facts = [h && [num(h.v), "hours bossed"], loot(at("loot")), d && [num(d.v), d.v === 1 ? "drop" : "drops"], q && [num(q.v), q.v === 1 ? "new PB" : "new PBs"], y?.v > 4 && [num(y.v), "diary carries"], m && [num(m.v), "messages"], v && v.v >= 1 && [num(v.v), "hours in voice"], g && [num(g.v), "new log slots"], p && [num(p.v), "clan points"]].filter(Boolean).slice(0, 6);
+  slide("end", `<p class="lead">${esc(n)}, also known as</p><h2 class="huge wr-type">${type.t}</h2><p class="wr-t">${type.x}</p><div class="row"><button class="btn" data-copy>Copy link</button><button class="btn ghost" data-pic="copy" hidden>Copy picture</button><button class="btn ghost" data-pic="save">Save picture</button></div><p class="wr-ok" role="status"></p><p><a href="#wrapped">The year of the clan</a></p>`, { side: '<canvas class="wr-card" width="1080" height="1350" role="img"></canvas>', card: { n, C, type, facts, u } });
   return S;
 }
 const loot = (x) => x && [gp(x.v * 1e6), "in drops"];
@@ -237,9 +316,9 @@ function wrapHome(y) {
   fill($("#wr-c"), wrapClan(y), (C, el) => {
     const all = (k) => sum(Object.values(C.L[k] || {}), (v) => v), top = (k, t, f = num) => C.L[k] ? `<section class="panel"><h2>${t}</h2>${barList(Object.entries(C.L[k]).map(([name, v]) => ({ name, v })).sort((a, b) => b.v - a.v).slice(0, 5), f)}</section>` : "", fig = (t, v) => v ? `<div><dt>${t}</dt><dd>${v}</dd></div>` : "";
     const D = [...C.D].sort((a, b) => b.v - a.v)[0];
-    el.innerHTML = `${C.over ? "" : `<p class="note">${y} is not over yet. These are the numbers until today.</p>`}<dl class="figs wide wr-g">${fig("Hours bossed", num(all("ehb"))) + fig("Drops", num(C.D.length)) + fig("Value of all drops", gp(sum(C.D, (d) => d.v) * 1e6)) + fig("Clan records broken", num(C.rec.length)) + fig("PBs submitted", num(C.py.length)) + fig("Messages in Discord", num(all("messages"))) + fig("Hours in voice", num(all("voice"))) + fig("New log slots", num(all("log")))}</dl>
+    el.innerHTML = `${C.over ? "" : `<p class="note">${y} is not over yet. These are the numbers until today.</p>`}<dl class="figs wide wr-g">${fig("Hours bossed", num(all("ehb"))) + fig("Drops", num(C.D.length)) + fig("Value of all drops", gp(sum(C.D, (d) => d.v) * 1e6)) + fig("Clan records broken", num(C.rec.length)) + fig("PBs submitted", num(C.py.length)) + fig("Diary carries", num(C.carry.length)) + fig("Messages in Discord", num(all("messages"))) + fig("Hours in voice", num(all("voice"))) + fig("New log slots", num(all("log")))}</dl>
       ${D ? `<p class="wr-d">${ico(itemId(D.notes))}<span>Best drop of the year: <b>${esc(dropName(D))}</b>, ${gp(D.v * 1e6)}, by ${names(D.who)} on ${date(D.t)}</span></p>` : ""}
-      <div class="wr-tops">${top("ehb", "Hours bossed")}${top("loot", "Value of drops", (v) => gp(v * 1e6))}${top("clan", "Drops with the clan")}${top("pbs", "New PBs")}${top("messages", "Messages")}${top("voice", "Hours in voice")}${top("log", "New log slots")}${top("events", "Tile points", dec)}</div>
+      <div class="wr-tops">${top("ehb", "Hours bossed")}${top("loot", "Value of drops", (v) => gp(v * 1e6))}${top("clan", "Drops with the clan")}${top("pbs", "New PBs")}${top("carries", "Diary carries")}${top("messages", "Messages")}${top("voice", "Hours in voice")}${top("log", "New log slots")}${top("events", "Tile points", dec)}</div>
       <p class="faint">Only members who are in the clan now are counted in the lists.</p>`;
   }, `Loading ${y}. The first time takes a few seconds`);
 }

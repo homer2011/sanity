@@ -5563,6 +5563,14 @@ def _wrapped_numbers(cursor, year):
     """, dates)
     points = {row['displayName']: int(row['total']) for row in cursor.fetchall()}
 
+    # For the diary carries and tiers. The website knows from the note which is which (pointKind)
+    cursor.execute("""
+        SELECT u.displayName, p.points, p.notes, p.date FROM sanity2.pointtracker p
+        JOIN sanity2.users u ON u.userId = p.userId
+        WHERE p.points > 0 AND p.date >= %s AND p.date < %s AND p.notes LIKE %s ORDER BY p.Id
+    """, dates + ('%diary%',))
+    diary = [[row['displayName'], row['points'], row['notes'], _wrapped_epoch(row['date'])] for row in cursor.fetchall()]
+
     # The same rows as /api/drops and /api/personalbests, without the pictures and everything else a slide has no use for
     cursor.execute("""
         SELECT s.Id, submitter_u.displayName AS submitter, s.notes, s.value, st.name AS status, s.submittedDate,
@@ -5583,7 +5591,8 @@ def _wrapped_numbers(cursor, year):
             _wrapped_epoch(row['submittedDate']) if row['submittedDate'] else None, row['status']]
            for row in cursor.fetchall() if row['time']]
     return {"year": year, "savedAt": int(time.time()), "accounts": accounts, "ehb": clan.get('ehb') or {},
-            "log": clan.get('log') or {}, "messages": messages, "voice": voice, "points": points, "drops": drops, "pbs": pbs}
+            "log": clan.get('log') or {}, "messages": messages, "voice": voice, "points": points,
+            "diary": diary, "drops": drops, "pbs": pbs}
 
 
 def _wrapped_renew(year, wait=0, now=False):
@@ -5635,7 +5644,7 @@ threading.Thread(target=_wrapped_loop, daemon=True).start()
 
 @app.route('/api/wrapped/<int:year>', methods=['GET'])
 def get_wrapped(year):
-    """{accounts: {account: {h, b, m}}, ehb, log, messages, voice, points, drops, pbs} of a year, see _wrapped_numbers.
+    """{accounts: {account: {h, b, m}}, ehb, log, messages, voice, points, diary, drops, pbs} of a year.
     An answer that is too old is still sent, and renewed after that, so nobody has to wait."""
     if not WRAPPED_FIRST <= year <= datetime.datetime.utcnow().year:
         return jsonify({"error": "There is no Wrapped for this year"}), 404
