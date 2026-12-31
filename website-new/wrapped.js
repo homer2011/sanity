@@ -1,6 +1,7 @@
 "use strict";
 /* Wrapped: the year of a member in slides, and the year of the clan.
-   #wrapped shows the clan, #wrapped/2026/Name the member, #wrapped/2026/Name/4 one slide.
+   #wrapped shows the clan, #wrapped/2026/Name the member, #wrapped/2026/Name/4 one slide,
+   #wrapped/2026/Name/with/Other the card of two members.
    The numbers come in one answer from the clan's own server (/api/wrapped), which collects the ones from WiseOldMan
    beforehand. Without that answer they are worked out from what the other pages use too. From the voice channels
    only the hours are known here, never who was there together. */
@@ -58,14 +59,14 @@ function wrapClan(y) {
       for (const n in S.points) add("points", n, S.points[n]);
       for (const k in per) for (const n in S[k]) { per[k][n] = S[k][n]; add(k, n, sum(S[k][n], (v) => v)); }
     }
-    const dy = D.filter((d) => d.st === "APPROVED" && inY(d) && realDrop(d)), py = P.filter(inY), rec = clanRecords(P).flatMap((r) => r.H.slice(1).filter(inY).map((q) => ({ r, q })));
+    const dy = D.filter((d) => d.st === "APPROVED" && inY(d) && realDrop(d)), py = P.filter(inY), fresh = new Set(), rec = clanRecords(P).flatMap((r) => r.H.slice(1).filter(inY).map((q) => ({ r, q })));
     for (const d of dy) for (const w of new Set(d.who.map(nameOf))) { add("drops", w, 1); add("loot", w, d.v); if (d.who.filter((x) => userOf(x)).length > 1) add("clan", w, 1); }
-    for (const u of USERS) { const r = pbRuns(P, u.displayName).filter((x) => x.pb && inY(x)); if (r.length) add("pbs", u.displayName, r.length); }
+    for (const u of USERS) { const r = pbRuns(P, u.displayName).filter((x) => x.pb && inY(x)); if (r.length) add("pbs", u.displayName, r.length); for (const x of r) fresh.add(x.id); }
     for (const x of pt.filter(inY)) add("points", x.n, x.p);
     const diary = S ? (S.diary || []).map(([n, p, note, t]) => ({ n, p, note, t: t * 1000 })) : pt.filter((x) => inY(x) && x.p > 0 && /diary/i.test(x.note)), carry = wrapCarries(diary, P);
     for (const r of carry) for (const w in r.by) add("carries", w, 1);
     const E = evs.filter(Boolean); for (const e of E) for (const p of e.players) add("events", p.name, p.pts);
-    return { y, a, b, over: Date.now() >= b, L, A, per, all: D, D: dy, P, py, rec, E, inY, diary, carry };
+    return { y, a, b, over: Date.now() >= b, L, A, per, all: D, D: dy, P, py, runs: py.filter((x) => fresh.has(x.id)), rec, E, inY, diary, carry }; // runs: the ones that were a PB for at least one in the team
   })();
   WRAPS[y] = { t: Date.now(), p }; p.catch(() => delete WRAPS[y]); return p;
 }
@@ -137,6 +138,71 @@ const wrapMonths = async (u, C) => {
   return Array.from({ length: 12 }, (_, i) => sum(l, (x) => x.d[i] || 0));
 };
 
+/* ---------- Two members ---------- */
+const VERSUS = { ehb: "hours bossed", points: "clan points", loot: "in drops", drops: "drops", pbs: "new PBs", carries: "diary carries", log: "new log slots", messages: "messages", voice: "hours in voice" };
+const vsNum = (k, v = 0) => k === "loot" && v ? gp(v * 1e6) : num(v);
+// Who is better in what: [list, number of a, number of b]
+const versus = (C, a, b) => Object.keys(VERSUS).map((k) => [k, C.L[k]?.[a] || 0, C.L[k]?.[b] || 0]).filter(([, x, y]) => x >= .5 || y >= .5);
+// The lists for a rival, with the lowest number that counts, and what to say when the rival is ahead or behind
+const RIVAL = {
+  points: [200, "One more diary carry would have done it", "Close enough to hear the breathing"],
+  ehb: [20, "One skipped shower would have done it", "Sleeping is not an option anymore"],
+  loot: [100, "One decent drop would have done it", "One lucky drop and it is over"],
+  messages: [200, "A few more memes would have done it", "Time to type faster"],
+  voice: [20, "Never be the first to leave the call", "Do not hang up now"],
+};
+// Whoever is the closest in one of those lists: { k: list, w: name, v, x: their number, d: how far apart, above }
+function rivalOf(C, n) {
+  const l = [];
+  for (const k in RIVAL) { const v = C.L[k]?.[n]; if (v >= RIVAL[k][0]) for (const [w, x] of Object.entries(C.L[k])) if (w !== n) l.push({ k, w, v, x, d: Math.round(Math.abs(x - v) * 100) / 100, above: x > v }); }
+  return l.sort((a, b) => a.d / a.v - b.d / b.v)[0];
+}
+// How far apart, in words: ["18", "minutes bossed"]. The hours in voice are rounded per month, so those have no minutes
+function gap({ k, d }) {
+  if (k === "loot") return [d < .1 ? `${num(d * 1000)}K` : gp(d * 1e6), "in drops"];
+  if (k === "voice" && d < 1) return ["&lt;1", "hour in voice"];
+  const min = k === "ehb" && d < 1, v = Math.max(1, Math.round(min ? d * 60 : d));
+  return [num(v), min ? `${v === 1 ? "minute" : "minutes"} bossed` : v === 1 ? { points: "clan point", ehb: "hour bossed", messages: "message", voice: "hour in voice" }[k] : VERSUS[k]];
+}
+// Everything two members did together in a year
+function duoOf(C, a, b) {
+  const both = (x) => [a, b].every((n) => x.who.some((w) => nameOf(w) === n)), D = C.D.filter(both).sort((x, y) => y.v - x.v), runs = C.runs.filter(both), B = pbBoards(C.P);
+  // Their best place in the hiscores with a time of this year
+  const fast = Object.values(B).map((l) => { const i = l.findIndex(both); return { n: i + 1, of: l.length, p: l[i] }; }).filter((x) => x.p && C.inY(x.p)).sort((x, y) => x.n - y.n || y.of - x.of)[0];
+  const ride = (x, y) => C.carry.filter((r) => r.by[x] && r.who.includes(y)).length, team = (e, n) => e.players.find((p) => nameOf(p.name) === n)?.team;
+  const met = C.E.map((e) => ({ e, a: team(e, a), b: team(e, b) })).filter((x) => x.a && x.b);
+  const near = [rivalOf(C, a), rivalOf(C, b)].find((r, i) => r?.w === [b, a][i]);
+  return { a, b, D, runs, n: D.length + runs.length, worth: sum(D, (d) => d.v), fast, rides: [[a, b, ride(a, b)], [b, a, ride(b, a)]].filter((r) => r[2]).sort((x, y) => y[2] - x[2]), carry: C.carry.filter((r) => r.by[a] && r.by[b]).length, same: met.filter((x) => x.a === x.b).map((x) => x.e), other: met.filter((x) => x.a !== x.b).map((x) => x.e), near, vs: versus(C, a, b) };
+}
+// The title of two members, the first one that fits
+function duoType({ n, D, runs, worth, rides: [r], near, same, other }) {
+  const all = n === 1 ? "One drop or PB together" : `${num(n)} drops and PBs together`;
+  if (r?.[2] > 2) return ["Driver and Luggage", `${r[0]} carried ${r[1]} through ${r[2]} diary times`];
+  if (n >= 30) return ["Old Married Couple", all];
+  if (worth >= 3000) return ["Partners in Loot", `${gp(worth * 1e6)} in drops together`];
+  if (runs.length > 2 && runs.length > D.length) return ["Fast and Spurious", `${runs.length} PBs together`];
+  if (n >= 10) return ["Two Idiots, One Raid", all];
+  if (near && n < 5) return ["Arch-Rivals", near.d ? `Only ${gap(near).join(" ").replace("&lt;1", "a part of an")} apart` : `Exactly the same: ${vsNum(near.k, near.v)} ${VERSUS[near.k]}`];
+  if (n >= 4) return ["Partners in Grind", all];
+  if (n > 1) return ["It's Complicated", all];
+  if (n) return ["One-Hit Wonder", all];
+  if (other.length > same.length) return ["Sworn Enemies", `On different teams in ${other[0].name}`];
+  if (same.length) return ["Colleagues, Not Friends", `Same team in ${same[0].name}, no drop together`];
+  return ["Total Strangers", "Never seen on the same drop"];
+}
+// The numbers on their picture. What they did together first, then who has more
+function duoFacts(d) {
+  const [r] = d.rides, l = [d.D.length && [num(d.D.length), d.D.length === 1 ? "drop together" : "drops together"], d.worth && [gp(d.worth * 1e6), "worth together"], d.runs.length && [num(d.runs.length), d.runs.length === 1 ? "PB together" : "PBs together"],
+    d.fast && [pbTime(d.fast.p.s).replace(/\.\d+$/, ""), pbInfo(d.fast.p.b).n], r && [num(r[2]), `${r[2] === 1 ? "carry" : "carries"} by ${r[0]}`], d.carry && [num(d.carry), "carries as a team"]].filter(Boolean);
+  return [...l, ...d.vs.map(([k, x, y]) => [`${vsNum(k, x)} v ${vsNum(k, y)}`, VERSUS[k]])].slice(0, 6);
+}
+// A search field for a member. to: name => link
+function finder(q, to, not) {
+  const fl = q.nextElementSibling;
+  q.oninput = q.onfocus = () => { const s = q.value.toLowerCase().trim(), l = USERS.filter((u) => u.displayName !== not && [u.displayName, ...u.rsns].some((r) => r.toLowerCase().includes(s))).sort((a, b) => b.displayName.toLowerCase().startsWith(s) - a.displayName.toLowerCase().startsWith(s) || a.displayName.localeCompare(b.displayName)).slice(0, 8); fl.hidden = !s; fl.innerHTML = l.map((u) => `<a href="${to(u.displayName)}">${esc(u.displayName)}<span>${esc(cap(u.rank_name))}</span></a>`).join("") || '<p class="note">Nobody found</p>'; };
+  q.onkeydown = (e) => { if (e.key === "Enter") $("a", fl)?.click(); };
+}
+
 /* ---------- The mountain of ranks ---------- */
 // The trail goes up from rank to rank, left and right in turn. ups: the ranks reached this year, now: the rank at the end of it
 function climb(ranks, n, start, ups, now) {
@@ -160,14 +226,15 @@ const best = (l) => l.indexOf(Math.max(...l));
 // Twelve months or 24 hours next to each other, with the highest one in colour
 const columns = (l, names, say, every = 1) => { const mx = Math.max(...l) || 1, i = best(l); return `<div class="wr-c" role="img" aria-label="${esc(say)}" style="--n:${l.length}">${l.map((v, k) => `<div class="${k === i ? "on" : ""}"><i style="height:${v / mx * 100}%"></i><span>${k % every ? "" : names[k]}</span></div>`).join("")}</div>`; };
 const monthBars = (l, unit) => columns(l, MONTHS.map((m) => m[0]), `Per month: ${l.map((v, i) => `${MONTHS[i]} ${num(v)}`).join(", ")} ${unit}`) + `<p>Busiest month: ${MONTHS[best(l)]}, ${num(Math.max(...l))} ${unit}</p>`;
-async function wrapSlides(u, C) {
+// other: the member for the card of two, when it is not the one they did the most with
+async function wrapSlides(u, C, other) {
   const n = u.displayName, k = normName(n), S = [], is = (w) => normName(nameOf(w)) === k, mine = (x) => x.who.some(is), at = (key) => wrapPlace(C, key, n), slide = (id, html, o = {}) => S.push({ id, html, ...o });
   // Without the clan's server the lists only have the accounts in the WiseOldMan group. Then the number of a member still has all their accounts, when WiseOldMan answers in time
   const late = new Promise((ok) => setTimeout(ok, 5000, []));
   const [R0, times, got, log, year] = await Promise.all([api("/ranks", 60).then(rows).catch(() => []), api("/diarytimes", 60).catch(() => []), dropRows(u, memberDrops(C.all.filter(C.inY), n)).catch(() => []), rankLog().catch(() => []), Promise.race([wrapYear(u, C).catch(() => []), late])]);
-  const D = C.D.filter(mine).sort((a, b) => b.v - a.v), runs = pbRuns(C.P, n).filter((p) => p.pb && C.inY(p)), mates = {};
-  for (const x of [...D, ...runs]) for (const w of new Set(x.who.map(nameOf))) if (!is(w) && userOf(w)) mates[w] = (mates[w] || 0) + 1;
-  const M = Object.entries(mates).sort((a, b) => b[1] - a[1]), ranks = R0.filter((r) => r.id > 0), full = diaryDone(C, times, n), type = wrapType(C, n, { full, mate: M[0] && [...M[0], D.length + runs.length], boss: topBoss(year), rode: C.carry.filter((r) => r.who.includes(n)).length });
+  const D = C.D.filter(mine).sort((a, b) => b.v - a.v), runs = pbRuns(C.P, n).filter((p) => p.pb && C.inY(p)), ran = C.runs.filter(mine), mates = {};
+  for (const x of [...D, ...ran]) for (const w of new Set(x.who.map(nameOf))) if (!is(w) && userOf(w)) mates[w] = (mates[w] || 0) + 1;
+  const M = Object.entries(mates).sort((a, b) => b[1] - a[1]), ranks = R0.filter((r) => r.id > 0), full = diaryDone(C, times, n), type = wrapType(C, n, { full, mate: M[0] && [...M[0], D.length + ran.length], boss: topBoss(year), rode: C.carry.filter((r) => r.who.includes(n)).length });
   slide("start", `<p class="lead">Sanity Wrapped ${C.y}</p><h1 class="huge fit">${esc(n)}</h1><p class="wr-t">${rankIcon(u.rank_name)}${esc(cap(u.rank_name))}, in the clan since ${date(Date.parse(u.joinDate))}</p>${C.over ? "" : `<p class="mu">${C.y} is not over yet. These are the numbers until today.</p>`}`, { side: `<div class="model" ${u.rsns.length ? `data-model="${esc(u.rsns.join("|"))}"` : ""}><p class="model-note">Loading character</p><button class="model-pause" hidden></button></div>` });
 
   const own = sum(year, (x) => x.d.h), h = own >= .5 ? { ...at("ehb"), v: Math.max(own, at("ehb")?.v || 0) } : at("ehb");
@@ -219,6 +286,18 @@ async function wrapSlides(u, C) {
       { side: l.length ? `<p class="lead">Heaviest backpacks</p><ol class="wr-m">${l.slice(0, 5).map(([w, v]) => `<li>${ava(w)}<b>${who(w)}</b><span>${num(v)}</span></li>`).join("")}</ol>${known.length < R.length ? `<p class="mu">Who was carried is known for ${known.length} of the ${R.length} carries</p>` : ""}` : "" });
   }
   if (M.length) slide("team", `<h2>Partner in crime</h2><p class="wr-w fit">${who(M[0][0])}</p>${big(num(M[0][1]), M[0][1] === 1 ? "drop or PB together" : "drops and PBs together")}<p>${M.length === 1 ? "The only clan member" : `One of ${M.length} clan members`} on the same drop or PB</p>`, { side: `<ol class="wr-m">${M.slice(0, 5).map(([w, v]) => `<li>${ava(w)}<b>${who(w)}</b><span>${num(v)}</span></li>`).join("")}</ol>` });
+  const mate = other || (M[0] && userOf(M[0][0]));
+  if (mate) {
+    const w = mate.displayName, d = duoOf(C, n, w), [t, x] = duoType(d), b = d.D[0], link = `${wrapLink(n, C.y)}/with/${enc(w)}`, l = (e) => e.map((v) => esc(v.name)).join(" and ");
+    const say = [
+      d.D.length && `${plural(d.D.length, "drop")} together${d.worth ? `, worth ${gp(d.worth * 1e6)}` : ""}${b.v > 0 && d.D.length > 1 ? `. The best: ${esc(dropName(b))}, ${gp(b.v * 1e6)}` : ""}`,
+      d.runs.length && `${plural(d.runs.length, "PB")} together`,
+      d.fast && `${esc(pbInfo(d.fast.p.b).n)}, ${size(d.fast.p.n).toLowerCase()}, in ${pbTime(d.fast.p.s)}. Place ${d.fast.n} of ${d.fast.of} in the hiscores`,
+      ...d.rides.map(([p, q, c]) => `${esc(p)} carried ${esc(q)} through ${plural(c, "diary time")}`),
+      d.same.length && `Same team in ${l(d.same)}`, d.other.length && `Against each other in ${l(d.other)}`,
+    ].filter(Boolean).slice(0, 5);
+    slide("duo", `<p class="lead">${esc(n)} and ${esc(w)}</p><h2 class="huge wr-type">${t}</h2>${(say.length ? say : [x]).map((v) => `<p>${v}</p>`).join("")}<div class="row"><button class="btn" data-copy>Copy link</button><button class="btn ghost" data-pic="copy" hidden>Copy picture</button><button class="btn ghost" data-pic="save">Save picture</button></div><p class="wr-ok" role="status"></p><div class="find wr-f"><label for="wr-with">Make one with somebody else</label><input id="wr-with" type="search" placeholder="Name of a member" autocomplete="off"><div class="find-list" hidden></div></div>`, { side: WRAP_CANVAS, link, pick: (q) => finder(q, (v) => `${wrapLink(n, C.y)}/with/${enc(v)}`, n), card: { duo: d, C, type: { t, x }, facts: duoFacts(d), name: `${n} ${w}` } });
+  }
   const won = (await winners().catch(() => [])).filter((w) => String(w.d).includes(C.y) && new Set([n, ...u.rsns].map(hofKey)).size && w.who.some((x) => [n, ...u.rsns].some((r) => hofKey(r) === hofKey(x))));
   const played = C.E.map((e) => { const x = e.players.find((r) => normName(r.name) === k), l = e.players.filter((r) => r.in || r === x), t = x && e.teams.find((r) => r.id === x.team); return t && { e, x, t, place: e.teams.indexOf(t) + 1, mvp: l.indexOf(x) + 1, of: l.length }; }).filter(Boolean).sort((a, b) => a.place - b.place || a.mvp / a.of - b.mvp / b.of);
   if (played.length || won.length) {
@@ -236,62 +315,91 @@ async function wrapSlides(u, C) {
     const i = best(H), hh = (x) => String(x % 24).padStart(2, "0") + ":00";
     slide("time", `<h2>Best time to play</h2><p class="wr-n"><b>${hh(i)}</b><span>to ${hh(i + 1)}</span></p><p>${H[i]} drops and PBs in this hour</p><p>Best day of the week: ${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][best(W)]}</p>`, { side: columns(H, H.map((_, x) => String(x)), `Drops and PBs per hour of the day: ${H.map((x, j) => `${hh(j)} ${x}`).join(", ")}`, 3) + '<p class="mu">When drops and PBs were submitted, in your own time zone</p>' });
   }
+  const f = rivalOf(C, n);
+  if (f) {
+    const vs = versus(C, n, f.w), [mine2, theirs] = [vs.filter(([, a, b]) => a > b).length, vs.filter(([, a, b]) => b > a).length], [g1, g2] = gap(f), pl = [n, f.w].map((x) => wrapPlace(C, f.k, x).n);
+    slide("rival", `<h2>Rival</h2><p class="wr-w fit">${who(f.w)}</p>${f.d ? big(g1, `${g2} ${f.above ? "ahead" : "behind"}`) : `<p class="wr-t">Exactly the same: ${vsNum(f.k, f.v)} ${VERSUS[f.k]}</p>`}${pl[0] === pl[1] ? "" : `<p>Place ${pl[1]} in the clan, against place ${pl[0]} for ${esc(n)}</p>`}${f.d / f.v < .1 ? `<p>${RIVAL[f.k][f.above ? 1 : 2]}</p>` : ""}<p><a class="btn ghost" href="${wrapLink(n, C.y)}/with/${enc(f.w)}">Card of these two</a></p>`,
+      { side: `<div class="wr-v"><div>${ava(n)}<b>${mine2}</b><span>to</span><b>${theirs}</b>${ava(f.w)}</div><ol>${vs.map(([k, a, b]) => `<li${k === f.k ? ' class="on"' : ""}><b${a > b ? ' class="w"' : ""}>${vsNum(k, a)}</b><span>${VERSUS[k]}</span><b${b > a ? ' class="w"' : ""}>${vsNum(k, b)}</b></li>`).join("")}</ol></div>` });
+  }
   const facts = [h && [num(h.v), "hours bossed"], loot(at("loot")), d && [num(d.v), d.v === 1 ? "drop" : "drops"], q && [num(q.v), q.v === 1 ? "new PB" : "new PBs"], y?.v > 4 && [num(y.v), "diary carries"], m && [num(m.v), "messages"], v && v.v >= 1 && [num(v.v), "hours in voice"], g && [num(g.v), "new log slots"], p && [num(p.v), "clan points"]].filter(Boolean).slice(0, 6);
-  slide("end", `<p class="lead">${esc(n)}, also known as</p><h2 class="huge wr-type">${type.t}</h2><p class="wr-t">${type.x}</p><div class="row"><button class="btn" data-copy>Copy link</button><button class="btn ghost" data-pic="copy" hidden>Copy picture</button><button class="btn ghost" data-pic="save">Save picture</button></div><p class="wr-ok" role="status"></p><p><a href="#wrapped">The year of the clan</a></p>`, { side: '<canvas class="wr-card" width="1080" height="1350" role="img"></canvas>', card: { n, C, type, facts, u } });
+  slide("end", `<p class="lead">${esc(n)}, also known as</p><h2 class="huge wr-type">${type.t}</h2><p class="wr-t">${type.x}</p><div class="row"><button class="btn" data-copy>Copy link</button><button class="btn ghost" data-pic="copy" hidden>Copy picture</button><button class="btn ghost" data-pic="save">Save picture</button></div><p class="wr-ok" role="status"></p><p><a href="#wrapped">The year of the clan</a></p>`, { side: WRAP_CANVAS, card: { n, C, type, facts, u, name: n } });
   return S;
 }
+const WRAP_CANVAS = '<canvas class="wr-card" width="1080" height="1350" role="img"></canvas>';
 const loot = (x) => x && [gp(x.v * 1e6), "in drops"];
 
 /* ---------- The picture to share ---------- */
 const picOf = (src) => new Promise((ok) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
-async function wrapCard(cv, { n, C, type, facts, u }) {
-  const y = C.y, c = cv.getContext("2d"), W = cv.width, H = cv.height, dis = '"Big Shoulders Display", Impact, sans-serif', body = 'Barlow, "Segoe UI", sans-serif';
-  cv.setAttribute("aria-label", `${n}, Sanity Wrapped ${y}. ${type.t}. ${facts.map((f) => f.join(" ")).join(", ")}`);
+// What every picture has: the mountains, the year and the numbers. back draws behind the mountains, front before them
+async function drawCard(cv, { y, seed, label, facts }, back, front) {
+  const c = cv.getContext("2d"), W = cv.width, H = cv.height, dis = '"Big Shoulders Display", Impact, sans-serif', body = 'Barlow, "Segoe UI", sans-serif';
+  cv.setAttribute("aria-label", `${label}. ${facts.map((f) => f.join(" ")).join(", ")}`);
   const svg = (s) => picOf("data:image/svg+xml," + enc(s.replace("<svg ", `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" `)));
-  const [back, front] = scene("dawn", n.length + 2, W, H, .3), top = await wrapBosses(u, C).catch(() => []), art1 = top.find((b) => BOSS_ART[b.m]);
-  const [bg, fg, pic] = await Promise.all([svg(back), svg(front), art1 && picOf(art(BOSS_ART[art1.m].replace(/ /g, "_") + ".png", 700)), ...['900 90px "Big Shoulders Display"', "600 34px Barlow"].map((f) => document.fonts.load(f).catch(() => {}))]);
-  c.fillStyle = "#050913"; c.fillRect(0, 0, W, H); if (bg) c.drawImage(bg, 0, 0, W, H);
-  if (pic) { const k = Math.min(620 / pic.width, 620 / pic.height); c.drawImage(pic, W - pic.width * k - 30, 640 - pic.height * k / 2, pic.width * k, pic.height * k); }
-  if (fg) c.drawImage(fg, 0, 0, W, H);
+  const [bg, fg] = await Promise.all([...scene("dawn", seed, W, H, .3).map(svg), ...['900 90px "Big Shoulders Display"', "600 34px Barlow"].map((f) => document.fonts.load(f).catch(() => {}))]);
   const text = (s, x, y1, px, font, col, max = W - x - 60) => { do { c.font = font(px); } while (c.measureText(s).width > max && (px -= 4) > 20); c.fillStyle = col; c.fillText(s, x, y1); };
-  const D = (px) => `900 ${px}px ${dis}`, B = (px) => `600 ${px}px ${body}`;
-  text(`SANITY WRAPPED ${y}`, 60, 110, 46, D, "#a5f3fc"); text(n, 60, 250, 150, D, "#eefbff"); text(type.t, 60, 345, 84, D, "#fbbf24"); text(type.x, 60, 398, 34, B, "#e9f1fa");
+  const D = (px) => `900 ${px}px ${dis}`, B = (px) => `600 ${px}px ${body}`, o = { c, W, H, text, D, B };
+  c.fillStyle = "#050913"; c.fillRect(0, 0, W, H); if (bg) c.drawImage(bg, 0, 0, W, H);
+  back?.(o); if (fg) c.drawImage(fg, 0, 0, W, H);
+  text(`SANITY WRAPPED ${y}`, 60, 110, 46, D, "#a5f3fc"); front(o);
   c.fillStyle = "#050913d9"; c.fillRect(0, H - 430, W, 430);
   facts.forEach(([a, b], i) => { const x = 60 + i % 3 * 330, y1 = H - 310 + (i / 3 | 0) * 170; text(a, x, y1, 92, D, "#eefbff", 300); text(b, x, y1 + 44, 32, B, "#a9b8cd", 300); });
   text("sanityosrs.com", 60, H - 36, 32, B, "#22d3ee");
 }
+const cardTitle = ({ text, D, B }, name, { t, x }) => { text(name, 60, 250, 150, D, "#eefbff"); text(t, 60, 345, 84, D, "#fbbf24"); text(x, 60, 398, 34, B, "#e9f1fa"); };
+async function wrapCard(cv, { n, C, type, facts, u }) {
+  const top = await wrapBosses(u, C).catch(() => []), art1 = top.find((b) => BOSS_ART[b.m]), pic = art1 && await picOf(art(BOSS_ART[art1.m].replace(/ /g, "_") + ".png", 700));
+  await drawCard(cv, { y: C.y, seed: n.length + 2, label: `${n}, Sanity Wrapped ${C.y}. ${type.t}`, facts }, ({ c, W }) => {
+    if (pic) { const k = Math.min(620 / pic.width, 620 / pic.height); c.drawImage(pic, W - pic.width * k - 30, 640 - pic.height * k / 2, pic.width * k, pic.height * k); }
+  }, (o) => cardTitle(o, n, type));
+}
+// Two members: their Discord pictures next to each other, with the best drop they had together
+async function duoCard(cv, { duo: { a, b, D }, C, type, facts }) {
+  const l = await api("/discordProfileUrl", 60).catch(() => []), id = D[0]?.v > 0 && itemId(D[0].notes), of = (n) => { const u = l.find((x) => x.displayName === n)?.discordProfileImageUrl; return u ? picOf(u.replace(/([?&]size=)\d+/, "$1512")) : null; };
+  const [pa, pb, item] = await Promise.all([of(a), of(b), id ? picOf(`https://static.runelite.net/cache/item/icon/${+id}.png`) : null]);
+  await drawCard(cv, { y: C.y, seed: a.length + b.length, label: `${a} and ${b}, Sanity Wrapped ${C.y}. ${type.t}, ${type.x}`, facts }, null, (o) => {
+    const { c, D: font } = o, r = 200, y = 655; cardTitle(o, `${a} & ${b}`, type);
+    for (const [n, p, x, col] of [[a, pa, 355, "#22d3ee"], [b, pb, 725, "#fbbf24"]]) {
+      c.fillStyle = col; c.beginPath(); c.arc(x, y, r + 9, 0, 7); c.fill(); c.save(); c.beginPath(); c.arc(x, y, r, 0, 7); c.clip(); c.fillStyle = "#15233a"; c.fillRect(x - r, y - r, 2 * r, 2 * r);
+      if (p) c.drawImage(p, x - r, y - r, 2 * r, 2 * r); else { c.textAlign = "center"; c.font = font(230); c.fillStyle = "#a5f3fc"; c.fillText([...n][0].toUpperCase(), x, y + 82); }
+      c.restore();
+    }
+    if (item) { c.fillStyle = "#050913"; c.beginPath(); c.arc(540, 800, 88, 0, 7); c.fill(); c.imageSmoothingEnabled = false; c.drawImage(item, 540 - item.width * 1.75, 800 - item.height * 1.75, item.width * 3.5, item.height * 3.5); c.imageSmoothingEnabled = true; }
+  });
+}
 
 /* ---------- The pages ---------- */
-function wrapped(y, name, i) {
+function wrapped(y, name, i, other) {
   y = +y || WRAP_YEAR; if (y < WRAP_FIRST || y > WRAP_YEAR) y = WRAP_YEAR;
   if (!name) return wrapHome(y);
   const u = userOf(name); if (!u) { main.innerHTML = head("Member not found", `Nobody in the clan is called ${esc(name)}. They may have left or changed their name.`) + `<div class="wrap body"><a class="btn" href="#wrapped">Wrapped ${y}</a></div>`; return; }
-  document.title = `${u.displayName}, Sanity Wrapped ${y}`;
+  const mate = i === "with" && userOf(other || "") !== u ? userOf(other || "") : null;
+  document.title = `${u.displayName}${mate ? " and " + mate.displayName : ""}, Sanity Wrapped ${y}`;
   main.innerHTML = '<section class="wr" aria-label="Wrapped"></section>';
-  fill($(".wr"), wrapClan(y).then((C) => wrapSlides(u, C)), (S, el) => {
+  fill($(".wr"), wrapClan(y).then((C) => wrapSlides(u, C, mate)), (S, el) => {
     const [back, front] = [scene("night", u.displayName.length + 4), scene("dawn", u.displayName.length + 9)].map((s) => s.join("")), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     el.innerHTML = `<div class="wr-bg">${back}</div><div class="wr-bg">${front}</div><nav class="wr-p wrap" aria-label="Slides">${S.map((s, k) => `<button data-to="${k}" aria-label="Slide ${k + 1} of ${S.length}"></button>`).join("")}</nav><div class="wr-s" aria-live="polite"></div><div class="wr-b wrap"><button class="btn ghost" data-step="-1">Back</button><span></span><button class="btn" data-step="1">Next</button></div>`;
-    let at = Math.min(Math.max((+i || 1) - 1, 0), S.length - 1);
+    let at = i === "with" ? Math.max(0, S.findIndex((s) => s.id === "duo")) : Math.min(Math.max((+i || 1) - 1, 0), S.length - 1);
     const show = () => {
       const s = S[at], st = $(".wr-s", el); st.innerHTML = `<div class="wrap wr-in ${s.side ? "two" : ""}" data-s="${s.id}"><div class="wr-x">${s.html}</div>${s.side ? `<div class="wr-y">${s.side}</div>` : ""}</div>`;
       $$(".wr-bg", el).forEach((b, k) => b.classList.toggle("on", k === at % 2)); $$("[data-to]", el).forEach((b, k) => { b.classList.toggle("on", k <= at); b.toggleAttribute("aria-current", k === at); });
       $(".wr-b span", el).textContent = `${at + 1} of ${S.length}`; $("[data-step='-1']", el).disabled = !at; $("[data-step='1']", el).disabled = at === S.length - 1;
       if (s.later) fill($("[data-later]", st), s.later(), (h, e) => { e.innerHTML = h; });
-      if (s.card) { wrapCard($("canvas", st), s.card).catch((e) => console.warn(e)); $("[data-pic=copy]", st).hidden = !(navigator.clipboard?.write && globalThis.ClipboardItem); }
+      if (s.pick) s.pick($("input", st));
+      if (s.card) { (s.card.duo ? duoCard : wrapCard)($("canvas", st), s.card).catch((e) => console.warn(e)); $("[data-pic=copy]", st).hidden = !(navigator.clipboard?.write && globalThis.ClipboardItem); }
       if (!still && !document.hidden) $$("[data-up]", st).forEach(countUp);
       avatars(); dispatchEvent(new Event("page"));
     };
-    const go = (k) => { if (k < 0 || k >= S.length || k === at) return; at = k; history.replaceState(null, "", `${wrapLink(u.displayName, y)}${at ? "/" + (at + 1) : ""}`); show(); };
+    const go = (k) => { if (k < 0 || k >= S.length || k === at) return; at = k; history.replaceState(null, "", S[at].link || `${wrapLink(u.displayName, y)}${at ? "/" + (at + 1) : ""}`); show(); };
     el.onclick = async (e) => {
       const b = e.target.closest("button"); if (!b) return;
       if (b.dataset.to) return go(+b.dataset.to); if (b.dataset.step) return go(at + +b.dataset.step);
-      const ok = $(".wr-ok", el), url = `${LIVE}/${wrapLink(u.displayName, y)}`;
+      const ok = $(".wr-ok", el), s = S[at], url = `${LIVE}/${s.link || wrapLink(u.displayName, y)}`;
       try {
         if ("copy" in b.dataset) { await navigator.clipboard.writeText(url); ok.textContent = "The link is copied."; }
         else if (b.dataset.pic) {
           const blob = new Promise((r, no) => $("canvas", el).toBlob((x) => x ? r(x) : no(new Error("no picture")), "image/png"));
           if (b.dataset.pic === "copy") { await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); ok.textContent = "The picture is copied. Paste it in Discord."; }
-          else { const a = document.createElement("a"); a.href = URL.createObjectURL(await blob); a.download = `sanity-wrapped-${y}-${snake(u.displayName)}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); }
+          else { const a = document.createElement("a"); a.href = URL.createObjectURL(await blob); a.download = `sanity-wrapped-${y}-${snake(s.card.name)}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); }
         }
       } catch (err) { console.warn(err); ok.textContent = "copy" in b.dataset ? `Copy this link: ${url}` : "That did not work in this browser."; }
     };
@@ -312,9 +420,7 @@ function wrapHome(y) {
   document.title = `Sanity Wrapped ${y}`;
   const [back, front] = scene("dawn", 3, 1600, 420, .3);
   main.innerHTML = `<section class="poster short wr-h">${back}${front}<div class="wrap poster-in"><p class="lead">The year in numbers</p><h1 class="huge">Wrapped ${y}</h1><div class="find wr-f"><label for="wr-q">Open your own year</label><input id="wr-q" type="search" placeholder="Your name" autocomplete="off"><div class="find-list" hidden></div></div></div></section><div class="wrap body" id="wr-c"></div>`;
-  const q = $("#wr-q"), fl = q.nextElementSibling;
-  q.oninput = q.onfocus = () => { const s = q.value.toLowerCase().trim(), l = USERS.filter((u) => [u.displayName, ...u.rsns].some((r) => r.toLowerCase().includes(s))).sort((a, b) => b.displayName.toLowerCase().startsWith(s) - a.displayName.toLowerCase().startsWith(s) || a.displayName.localeCompare(b.displayName)).slice(0, 8); fl.hidden = !s; fl.innerHTML = l.map((u) => `<a href="${wrapLink(u.displayName, y)}">${esc(u.displayName)}<span>${esc(cap(u.rank_name))}</span></a>`).join("") || '<p class="note">Nobody found</p>'; };
-  q.onkeydown = (e) => { if (e.key === "Enter") $("a", fl)?.click(); };
+  finder($("#wr-q"), (n) => wrapLink(n, y));
   fill($("#wr-c"), wrapClan(y), (C, el) => {
     const all = (k) => sum(Object.values(C.L[k] || {}), (v) => v), top = (k, t, f = num) => C.L[k] ? `<section class="panel"><h2>${t}</h2>${barList(Object.entries(C.L[k]).map(([name, v]) => ({ name, v })).sort((a, b) => b.v - a.v).slice(0, 5), f)}</section>` : "", fig = (t, v) => v ? `<div><dt>${t}</dt><dd>${v}</dd></div>` : "";
     const D = [...C.D].sort((a, b) => b.v - a.v)[0];
