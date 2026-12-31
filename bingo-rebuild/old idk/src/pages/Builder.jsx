@@ -54,6 +54,8 @@ import { Loading, ErrorBox } from '../components/Status.jsx'
 import RulesText from '../components/RulesText.jsx'
 import ItemPicker from '../components/ItemPicker.jsx'
 import TeamIcon from '../components/TeamIconPicker.jsx'
+import WomCompetition from '../components/WomCompetition.jsx'
+import RsnSelect from '../components/RsnSelect.jsx'
 import { buildItemPointsMap, buildNameToTeam, findUnlinked, formatDate } from '../lib/bingo.js'
 import { teamColour } from '../lib/teamIcons.js'
 import { bossKey, bossName as oneName, namesToText, setBossNames, textToNames, uniqueBosses } from '../lib/bossNames.js'
@@ -214,7 +216,7 @@ export default function Builder() {
       {tab === 'items' && <ItemsTab selectedEventId={selectedEventId} />}
       {tab === 'drops' && <DropsTab selectedEventId={selectedEventId} />}
       {tab === 'rules' && <RulesTab key={selectedEventId} selectedEventId={selectedEventId} events={events} />}
-      {tab === 'wom' && <WomTab selectedEventId={selectedEventId} />}
+      {tab === 'wom' && <WomTab selectedEventId={selectedEventId} refreshEvents={refreshEvents} />}
     </div>
   )
 }
@@ -1332,21 +1334,20 @@ function TeamsTab({ selectedEventId }) {
               {roster.map((m, i) => (
                 <div key={`${m.team_id}-${i}`} className="flex items-center gap-2 text-sm">
                   <span className="w-40">{m.displayName}</span>
-                  <input
-                    defaultValue={m.rsn ?? ''}
-                    onBlur={async (e) => {
+                  <RsnSelect
+                    member={m}
+                    onChange={async (rsn) => {
+                      const set = (value) =>
+                        setMembers((list) => list.map((x) => (x.team_id === m.team_id && x.displayName === m.displayName ? { ...x, rsn: value } : x)))
+                      set(rsn)
                       try {
-                        await updateMemberRsn({
-                          team_id: team.id,
-                          user_id: userByDisplay[m.displayName],
-                          rsn: e.target.value,
-                        })
+                        await updateMemberRsn({ team_id: team.id, user_id: userByDisplay[m.displayName], rsn })
+                        setErr('')
                       } catch (err2) {
+                        set(m.rsn)
                         setErr(err2.message || String(err2))
                       }
                     }}
-                    placeholder="RSN"
-                    className="text-amber-400 text-xs bg-transparent border-b border-sn-line w-32"
                   />
                   <button
                     onClick={async () => {
@@ -2267,15 +2268,16 @@ function LevelApprovals({ eventId }) {
 }
 
 // ---------- WOM TAB ----------
-function WomTab({ selectedEventId }) {
+function WomTab({ selectedEventId, refreshEvents }) {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [syncing, setSyncing] = useState(false)
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
 
-  async function load() {
-    setLoading(true)
+  // quiet: without the loading screen, so the competition above keeps its message
+  async function load(quiet = false) {
+    if (!quiet) setLoading(true)
     try {
       setData(await womTroubleshoot(selectedEventId))
     } catch (e) {
@@ -2298,7 +2300,7 @@ function WomTab({ selectedEventId }) {
     <div className="space-y-4">
       <div className="flex items-center gap-3">
         <h2 className="sn-section-title">
-          WiseOldMan Troubleshooting
+          WiseOldMan
         </h2>
         <button
           onClick={async () => {
@@ -2321,6 +2323,12 @@ function WomTab({ selectedEventId }) {
       </div>
       <Banner type="error" text={err} />
       <Banner type="success" text={msg} />
+
+      <WomCompetition
+        key={selectedEventId}
+        eventId={selectedEventId}
+        onSaved={() => Promise.all([refreshEvents(), load(true)])}
+      />
 
       {d.error && <p className="text-rose-400 text-sm">{d.error}</p>}
 

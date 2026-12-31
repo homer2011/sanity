@@ -141,6 +141,8 @@ export const getBossNames = () => get('/bingo/boss_names')
 export const saveBossNames = (data) => post('/bingo/save_boss_names', data)
 export const womTroubleshoot = (eventId) =>
   get(`/bingo/wom_troubleshoot${eventId ? `?event_id=${eventId}` : ''}`)
+export const getWomCompetition = (eventId) => get(`/bingo/wom_competition?event_id=${eventId}`)
+export const saveWomCompetition = (data) => post('/bingo/wom_competition', data)
 
 // --- Users ---
 export const getUsers = () => get('/users')

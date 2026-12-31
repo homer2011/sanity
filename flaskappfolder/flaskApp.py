@@ -6170,6 +6170,232 @@ def wom_troubleshoot():
     return jsonify(resp)
 
 
+# --- WISEOLDMAN COMPETITION OF A BINGO ---
+# Makes the team competition on wiseoldman.net from the teams of a bingo, linked to the
+# Sanity group. That needs the verification code of the group: WOM_GROUP_CODE in flask.env.
+# The code never goes to the browser or into an error message.
+WOM_GROUP_CODE = (os.getenv('WOM_GROUP_CODE') or '').strip()
+WOM_ERRORS = {
+    'INCORRECT_GROUP_VERIFICATION_CODE': "WiseOldMan does not accept the group code (WOM_GROUP_CODE in flask.env)",
+    'INCORRECT_VERIFICATION_CODE': "WiseOldMan does not accept the group code (WOM_GROUP_CODE in flask.env)",
+    'COMPETITION_DATES_IN_THE_PAST': "The start and end of the bingo must be in the future",
+    'COMPETITION_START_DATE_AFTER_END_DATE': "The bingo ends before it starts",
+    'DUPLICATE_USERNAMES_FOUND': "These accounts are in the list twice",
+    'INVALID_USERNAMES_FOUND': "These are not valid account names",
+    'DUPLICATE_TEAM_NAMES_FOUND': "Two teams have the same name",
+    'OPTED_OUT_PARTICIPANTS_FOUND': "These players asked WiseOldMan to leave them out of competitions",
+}
+
+
+class WomCompetitionError(Exception):
+    def __init__(self, message, status=400):
+        super().__init__(message)
+        self.status = status
+
+
+def _wom_rsn(value):
+    """An account name, or None for an empty place ("Add alt here") or anything else that can't be a name."""
+    name = ' '.join(str(value or '').split())
+    if not re.fullmatch(r'[A-Za-z0-9 _-]{1,12}', name) or re.match(r'(add alt.*|none|remove)$', name, re.IGNORECASE):
+        return None
+    return name
+
+
+def _wom_same(name):
+    """WiseOldMan and the game see a space, _ and - as the same."""
+    return _norm_name(str(name or '').replace('-', ' '))
+
+
+def _wom_send(method, path, body):
+    """POST or PUT to WiseOldMan. Asked again only when the API key was refused, because then nothing was changed."""
+    headers = {'User-Agent': 'SanityBingo/1.0'}
+    key = _wom_key["key"]
+    for extra in ([{'x-api-key': key}] if key else []) + [{}]:
+        try:
+            resp = requests.request(method, f"{WOM_API_BASE}{path}", json=body, headers={**headers, **extra}, timeout=45)
+        except requests.RequestException as err:
+            print(f"WiseOldMan gave no answer to {method} {path}: {type(err).__name__}")
+            raise WomCompetitionError("WiseOldMan gave no answer. Look on wiseoldman.net if the competition is there "
+                                      "before you try again.", 502)
+        try:
+            answer = resp.json()
+        except ValueError:
+            answer = {}
+        if resp.status_code in (200, 201):
+            return answer
+        if resp.status_code != 403 or answer.get('code') in WOM_ERRORS:
+            break
+    names = answer.get('data')
+    message = WOM_ERRORS.get(answer.get('code')) or f"WiseOldMan says: {answer.get('message') or resp.status_code}"
+    if isinstance(names, list) and names:
+        message += ": " + ", ".join(str(n) for n in names)
+    raise WomCompetitionError(message + ".", 429 if resp.status_code == 429 else 400)
+
+
+def _wom_event(cursor, event_id, lock=False):
+    cursor.execute("SELECT id, name, wom_id, start_date, end_date FROM bingo_events WHERE id = %s"
+                   + (" FOR UPDATE" if lock else ""), (event_id,))
+    found = cursor.fetchall()
+    if not found:
+        raise WomCompetitionError("This bingo does not exist", 404)
+    return found[0]
+
+
+def _wom_competition_teams(cursor, event_id, competition):
+    """
+    The teams with their players. `rsn` is the RSN filled in under Teams, or else the main account.
+    `alts` are the other accounts of the player, `on` when they are on WiseOldMan already. `unknown`
+    are accounts on WiseOldMan that belong to nobody on a team here.
+    """
+    cursor.execute("SELECT id, name FROM bingo_teams WHERE event_id = %s ORDER BY id", (event_id,))
+    teams = [{**t, 'players': [], 'unknown': []} for t in cursor.fetchall()]
+    by_id = {t['id']: t for t in teams}
+    by_name = {_wom_same(t['name'][:30]): t for t in teams}
+    on_wom = {}
+    for p in (competition or {}).get('participations') or []:
+        player = p.get('player') or {}
+        on_wom[_wom_same(player.get('username'))] = (player.get('displayName') or player.get('username'), p.get('teamName'))
+    left = dict(on_wom)
+    cursor.execute("""
+        SELECT m.team_id, m.rsn, u.displayName, u.mainRSN, u.altRSN, u.alt2RSN
+        FROM bingo_team_members m
+        JOIN bingo_teams t ON t.id = m.team_id
+        JOIN sanity2.users u ON u.userId = m.user_id
+        WHERE t.event_id = %s ORDER BY m.id
+    """, (event_id,))
+    for m in cursor.fetchall():
+        names = {}
+        for name in map(_wom_rsn, (m['rsn'], m['mainRSN'], m['altRSN'], m['alt2RSN'])):
+            if name:
+                names.setdefault(_wom_same(name), name)
+                left.pop(_wom_same(name), None)
+        first, *others = list(names.values()) or [None]
+        by_id[m['team_id']]['players'].append({
+            'name': m['displayName'], 'rsn': first,
+            'alts': [{'rsn': n, 'on': _wom_same(n) in on_wom} for n in others],
+        })
+    for name, team_name in left.values():
+        if _wom_same(team_name) in by_name:
+            by_name[_wom_same(team_name)]['unknown'].append(name)
+    return teams
+
+
+@app.route('/api/bingo/wom_competition', methods=['GET'])
+@bingo_admin_required
+def get_wom_competition():
+    """What the Builder needs to make or change the WiseOldMan competition of ?event_id=."""
+    connection = None
+    try:
+        connection = mysql.connector.connect(**BINGO_DB_CONFIG)
+        cursor = connection.cursor(dictionary=True)
+        event = _wom_event(cursor, request.args.get('event_id', type=int))
+        competition = _fetch_competition(event['wom_id']) if event['wom_id'] else None
+        name = event['name'] if 'sanity' in event['name'].lower() else f"Sanity {event['name']}"
+        return jsonify({
+            "ready": bool(WOM_GROUP_CODE),
+            "womId": event['wom_id'],
+            "found": bool(competition),
+            "linked": bool(competition) and competition.get('groupId') == WOM_GROUP_ID,
+            "started": event['start_date'] <= datetime.datetime.utcnow(),
+            "title": (competition or {}).get('title') or name[:50],
+            "teams": _wom_competition_teams(cursor, event['id'], competition),
+        })
+    except WomCompetitionError as err:
+        return jsonify({"error": str(err)}), err.status
+    except requests.RequestException:
+        return jsonify({"error": "WiseOldMan gave no answer. Try again in a minute."}), 502
+    except mysql.connector.Error as err:
+        return jsonify({"error": str(err)}), 500
+    finally:
+        if connection and connection.is_connected():
+            connection.close()
+
+
+def _wom_check_teams(cursor, event_id, sent):
+    """The teams as WiseOldMan wants them. Team names come from the database, the accounts from the Builder."""
+    accounts = {int(t['id']): t.get('accounts') or [] for t in sent}
+    cursor.execute("SELECT id, name FROM bingo_teams WHERE event_id = %s ORDER BY id", (event_id,))
+    ours = cursor.fetchall()  # all at once: a mistake below must never leave the bingo locked
+    teams, seen = [], {}
+    for team in ours:
+        names = [' '.join(str(n).split()) for n in accounts.get(team['id'], []) if str(n).strip()]
+        if not names:
+            raise WomCompetitionError(f"{team['name']} has no accounts. Fill them in, or delete the team first.")
+        for name in names:
+            if not _wom_rsn(name):
+                raise WomCompetitionError(f"\"{name}\" ({team['name']}) is not a valid account name.")
+            if _wom_same(name) in seen:
+                raise WomCompetitionError(f"{name} is in the list twice: {seen[_wom_same(name)]} and {team['name']}.")
+            seen[_wom_same(name)] = team['name']
+        teams.append({'name': ' '.join(team['name'].split())[:30].strip(), 'participants': names})
+    if len(teams) < 2:
+        raise WomCompetitionError("Make at least two teams first.")
+    return teams
+
+
+@app.route('/api/bingo/wom_competition', methods=['POST'])
+@bingo_admin_required
+def save_wom_competition():
+    """Makes the competition, or changes the one that is linked already. The bingo stays locked
+    meanwhile, so pressing twice can never make two competitions."""
+    data = request.get_json(silent=True) or {}
+    connection = None
+    try:
+        if not WOM_GROUP_CODE:
+            raise WomCompetitionError("WOM_GROUP_CODE is not in flask.env on the server yet.", 503)
+        connection = mysql.connector.connect(**BINGO_DB_CONFIG)
+        cursor = connection.cursor(dictionary=True)
+        event = _wom_event(cursor, int(data.get('event_id') or 0), lock=True)
+        if (event['wom_id'] or None) != (data.get('wom_id') or None):
+            raise WomCompetitionError("Somebody else just changed the competition of this bingo. Open this tab again.", 409)
+        if event['start_date'] <= datetime.datetime.utcnow():
+            raise WomCompetitionError("This bingo has already started. Change the competition on wiseoldman.net itself.", 409)
+        title = ' '.join(str(data.get('title') or '').split())
+        if not 1 <= len(title) <= 50:
+            raise WomCompetitionError("The title must have 1 to 50 characters.")
+        body = {
+            'title': title,
+            'metrics': ['ehb'],
+            'startsAt': event['start_date'].strftime('%Y-%m-%dT%H:%M:%S.000Z'),
+            'endsAt': event['end_date'].strftime('%Y-%m-%dT%H:%M:%S.000Z'),
+            'teams': _wom_check_teams(cursor, event['id'], data.get('teams') or []),
+        }
+        count = sum(len(t['participants']) for t in body['teams'])
+        if event['wom_id']:
+            competition = _fetch_competition(event['wom_id'])
+            if not competition or competition.get('groupId') != WOM_GROUP_ID:
+                raise WomCompetitionError("This competition is not linked to the Sanity group, so it can only be changed "
+                                          "on wiseoldman.net with its own code.", 409)
+            _wom_send('PUT', f"/competitions/{event['wom_id']}", {**body, 'verificationCode': WOM_GROUP_CODE})
+            return jsonify({"womId": event['wom_id'], "message": f"WiseOldMan now has {len(body['teams'])} teams with {count} accounts."})
+
+        answer = _wom_send('POST', '/competitions', {**body, 'groupId': WOM_GROUP_ID, 'groupVerificationCode': WOM_GROUP_CODE})
+        wom_id = (answer.get('competition') or {}).get('id')
+        if not wom_id:
+            raise WomCompetitionError("WiseOldMan gave no number. Look on wiseoldman.net if the competition is there "
+                                      "before you try again.", 502)
+        try:
+            cursor.execute("UPDATE bingo_events SET wom_id = %s WHERE id = %s", (wom_id, event['id']))
+            connection.commit()
+        except mysql.connector.Error as err:
+            print(f"Competition {wom_id} is made but not saved: {err}")
+            raise WomCompetitionError(f"The competition is made, but its number could not be saved. "
+                                      f"Fill in {wom_id} under Board > Edit Event.", 500)
+        return jsonify({"womId": wom_id, "message": f"The competition is made: {len(body['teams'])} teams with {count} accounts."}), 201
+    except WomCompetitionError as err:
+        return jsonify({"error": str(err)}), err.status
+    except (TypeError, ValueError, KeyError, AttributeError):
+        return jsonify({"error": "The request is not complete"}), 400
+    except requests.RequestException:
+        return jsonify({"error": "WiseOldMan gave no answer. Try again in a minute."}), 502
+    except mysql.connector.Error as err:
+        return jsonify({"error": str(err)}), 500
+    finally:
+        if connection and connection.is_connected():
+            connection.rollback()
+            connection.close()
+
+
 @app.route('/api/bingo/copy_board', methods=['POST'])
 @bingo_admin_required
 def copy_bingo_board():

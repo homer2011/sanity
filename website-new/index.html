@@ -10,7 +10,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Big+Shoulders+Display:wght@700;800;900&family=Jersey+10&display=swap">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<link rel="stylesheet" href="style.css">
+<!-- Change the number after ?v= everywhere when files change, so nobody keeps an old file next to a new one -->
+<link rel="stylesheet" href="style.css?v=1231">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -29,7 +30,7 @@
       <div class="sub">
         <button aria-expanded="false" aria-haspopup="true">Clan <svg viewBox="0 0 10 6" width="10" aria-hidden="true"><path d="m1 1 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
         <div class="sub-menu">
-          <a href="#clan/ranks">Ranks</a><a href="#clan/staff">Staff</a><a href="#clan/drops">Drop log</a><a href="#clan/pbs">PB log</a><a href="#clan/points">Points log</a><a href="#clan/changes">Rank changes</a><a href="#clan/audit">Audit log</a><a href="#clan/checklist">Checklist</a><a href="#clan/compare">Compare members</a>
+          <a href="#clan/ranks">Ranks</a><a href="#clan/staff">Staff</a><a href="#clan/drops">Drop log</a><a href="#clan/pbs">PB log</a><a href="#clan/points">Points log</a><a href="#clan/changes">Rank changes</a><a href="#clan/audit">Audit log</a><a href="#clan/checklist">Checklist</a><a href="#clan/compare">Compare members</a><a href="#wrapped">Wrapped 2026</a>
         </div>
       </div>
     </nav>
@@ -44,14 +45,15 @@
 <footer class="wrap foot"><span>Characters and collection logs: RuneProfile. Kill counts: WiseOldMan. Boss pictures: OSRS Wiki.</span></footer>
 <div id="tip" role="status" hidden></div>
 <noscript>This site needs JavaScript.</noscript>
-<script src="items.js"></script>
-<script src="data.js"></script>
+<script src="items.js?v=1231"></script>
+<script src="data.js?v=1231"></script>
 <script src="archive/event-5.js"></script>
 <script src="archive/event-6.js"></script>
-<script src="calc.js"></script>
-<script src="scene.js"></script>
-<script src="parade.js"></script>
-<script src="app.js"></script>
+<script src="calc.js?v=1231"></script>
+<script src="scene.js?v=1231"></script>
+<script src="parade.js?v=1231"></script>
+<script src="wrapped.js?v=1231"></script>
+<script src="app.js?v=1231"></script>
 <script type="module">
 // Draws a member's own character. RuneProfile shares it as a 3D file per player name.
 import * as THREE from "three";

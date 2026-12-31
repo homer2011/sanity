@@ -41,6 +41,16 @@ function pbBoards(all) {
 }
 // The place of a member in such a ranking, with their fastest team
 const pbPlace = (board = [], name) => { const k = normName(name), i = board.findIndex((p) => p.who.some((w) => normName(w) === k)); return i < 0 ? null : { n: i + 1, of: board.length, p: board[i] }; };
+// Every clan record of a boss and team size, oldest first, with how long it stood (days, null when not known).
+// The same times as in the hiscores. Newest record first
+function clanRecords(all) {
+  return Object.entries(pbBoards(all)).map(([k, L]) => {
+    const [b, n] = k.split("|"), H = [], known = (p) => p.t < OLD_PB ? 0 : p.t;
+    for (const p of all.filter((p) => p.ok && p.b === b && p.n === +n).sort((p, q) => known(p) - known(q) || p.s - q.s)) if (!H.length || p.s < H.at(-1).s) H.push({ ...p, d: H.length ? H.at(-1).s - p.s : null });
+    H.forEach((p, i) => { p.days = p.t < OLD_PB ? null : ((H[i + 1]?.t || Date.now()) - p.t) / 864e5; });
+    const x = pbInfo(b); return { b, nm: x.n, m: x.m, i: x.i, size: +n, H, now: H.at(-1), next: L[1], of: L.length };
+  }).sort((p, q) => q.now.t - p.now.t);
+}
 // The PBs from before October 2023 were all saved on one day, so the day they were set is not known
 const OLD_PB = Date.UTC(2023, 9, 1), pbDate = (t) => t < OLD_PB ? "Before October 2023" : date(t);
 // Every submitted time of a member, oldest first. d: the difference with the best time before it

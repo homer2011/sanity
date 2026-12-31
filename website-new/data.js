@@ -80,7 +80,8 @@ const bigLog = (key, path, shrink) => cached(key, 5, async (old) => {
 }).then((x) => x.rows);
 const smallDrop = (d) => ({ id: d.Id, by: d.submitter || "", who: list(d.member_names), notes: d.notes || "", v: +d.value || 0, st: (d.status_name || "").toUpperCase(), img: d.imageUrl || "", t: Date.parse(d.submittedDate), rt: Date.parse(d.reviewedDate) || 0, rv: d.reviewer || "", b: +d.bingo || 0 });
 const drops = () => bigLog("drops", "/drops", smallDrop);
-const points = () => bigLog("points", "/points", (p) => ({ id: p.Id, n: p.displayName, p: +p.points || 0, note: p.notes || "", t: Date.parse(p.date) }));
+const smallPoint = (p) => ({ id: p.Id, n: p.displayName, p: +p.points || 0, note: p.notes || "", t: Date.parse(p.date) });
+const points = () => bigLog("points", "/points", smallPoint);
 // The newest drops only, for the front page
 const newDrops = async () => mem.has("drops") || await DB.get("drops") ? drops() : cached("newdrops", 5, async () => rows(await json(API + "/drops?per_page=300")).map(smallDrop));
 const secs = (t) => String(t || "").split(":").reduce((s, x) => s * 60 + +x, 0);
