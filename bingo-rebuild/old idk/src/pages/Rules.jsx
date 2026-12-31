@@ -36,7 +36,7 @@ export default function Rules() {
   const event = events.find((e) => e.id === selectedEventId)
 
   return (
-    <div className="max-w-4xl mx-auto">
+    <div className="max-w-5xl mx-auto">
       <h1 className="sn-page-title mb-3">Rules</h1>
       <p className="text-slate-400 mb-6">
         {event?.name}
@@ -47,13 +47,11 @@ export default function Rules() {
           </>
         )}
       </p>
-      <div className="sn-card p-6">
-        {data.rules ? (
-          <RulesText text={data.rules} contents />
-        ) : (
-          <p className="text-slate-300">The rules of this bingo are not written yet.</p>
-        )}
-      </div>
+      {data.rules ? (
+        <RulesText text={data.rules} page />
+      ) : (
+        <p className="sn-card p-6 text-slate-300">The rules of this bingo are not written yet.</p>
+      )}
       {data.rules && data.saved_at && (
         <p className="mt-3 text-sm text-slate-400">Last changed {time(data.saved_at)}</p>
       )}
