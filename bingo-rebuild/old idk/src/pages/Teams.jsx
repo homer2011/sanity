@@ -513,7 +513,7 @@ export default function Teams() {
               >
                 {levelRows(board, settings).map((row, level) => {
                   const status = levelStatus(levelState, selectedTeamId, level)
-                  if (status === 'hidden') return <HiddenLevel key={level} level={level} />
+                  if (status === 'hidden') return <HiddenLevel key={level} level={level} row={row} />
                   return (
                     <div key={level}>
                       <LevelHeading
