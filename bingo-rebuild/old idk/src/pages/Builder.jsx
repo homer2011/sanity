@@ -1410,8 +1410,8 @@ function AddMember({ users, onAdd }) {
 // ---------- RULES TAB ----------
 // Text that isn't saved yet stays in this browser, so changing tab or bingo loses nothing.
 const RULES_HELP = [
-  ['# Rules', 'a heading'],
-  ['## Alts', 'a smaller heading'],
+  ['# Alts', 'a heading, starts a new block'],
+  ['## Healers', 'a smaller heading in that block'],
   ['- A rule', 'a point in a list'],
   ['  - More about it', 'a point below it: two spaces first'],
   ['1. First', 'a numbered point'],
