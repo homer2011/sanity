@@ -86,6 +86,9 @@ const WRAP_TYPES = {
   log: ["new collection log slots", "Slot Addict", "The Hoarder", "Green Log Degenerate", "The Bin Raider", "The Collector"],
   events: ["tile points in the bingos", "The Tile Goblin", "Bingo Nan", "The Event Hunter", "Sweats for a Badge", "Sleeps After the Bingo"],
 };
+// Pictures on the slide with messages: { june: [files], own: { name: file } }. They are only on the server, not in git.
+// Without that folder the slide has no picture
+const WRAP_PICS = "wrapped-pics/", wrapPics = () => wrapPics.p ??= json(WRAP_PICS + "pics.json").catch(() => ({}));
 const pick = (l, i) => l[Math.abs(i) % l.length];
 // For most of the year at one raid
 const WRAP_HOME = { theatre_of_blood: "Verzik's Stalker", chambers_of_xeric: "Olm's Stepchild", tombs_of_amascut: "The Tomb Raider", tombs_of_amascut_expert: "The Tomb Raider", the_fractured_archive: "The Archive Rat" };
@@ -305,7 +308,8 @@ async function wrapSlides(u, C, other) {
       { side: played.length ? `<ol class="wr-l">${played.map((x) => `<li>${bossIcon(snake(EVENT_BOSS[x.e.id])) ? ico(bossIcon(snake(EVENT_BOSS[x.e.id]))) : ico(null)}<span>${esc(x.e.name)}<small>${esc(x.t.name)}${x.mvp <= x.of / 2 ? `, MVP place ${x.mvp} of ${x.of}` : `, ${plural(x.x.drops, "drop")}`}</small></span><b>${x.place}<small> of ${x.e.teams.length}</small></b></li>`).join("")}</ol>` : "" });
   }
   const daysIn = Math.max(1, (Math.min(Date.now(), C.b) - Math.max(C.a, Date.parse(u.joinDate) || 0)) / 864e5);
-  const m = at("messages"); if (m) slide("messages", `<h2>Messages in Discord</h2>${big(num(m.v), m.v === 1 ? "message" : "messages")}${placeText(m)}${m.v / daysIn >= 1 ? `<p>${num(m.v / daysIn)} every day</p>` : ""}`, { side: monthBars(C.per.messages[n], "messages") });
+  const m = at("messages"), june = C.y === 2026 && m && best(C.per.messages[n]) === 5 && C.per.messages[n][5] > 100, pics = m ? await wrapPics() : {}, solo = pics.own?.[n], pic = solo || (june && pick(pics.june || [], Math.random() * 1e6 | 0));
+  if (m) slide("messages", `<h2>Messages in Discord</h2>${big(num(m.v), m.v === 1 ? "message" : "messages")}${placeText(m)}${m.v / daysIn >= 1 ? `<p>${num(m.v / daysIn)} every day</p>` : ""}${june ? `<p>June was the busiest month. Probably hatewatching Deadman: All Stars</p>` : ""}${pic ? `<img class="wr-pic" src="${WRAP_PICS + enc(pic)}" alt="" onerror="this.remove()">` : ""}${solo ? `<p class="mu">Only ${esc(n)} gets this one</p>` : ""}`, { side: monthBars(C.per.messages[n], "messages") });
   const v = at("voice"); if (v && v.v >= 1) slide("voice", `<h2>In voice</h2>${big(num(v.v), v.v >= 48 ? `hours, or ${dec(v.v / 24)} days in a row` : "hours")}${placeText(v)}`, { side: monthBars(C.per.voice[n], "hours") });
   const g = at("log"); const slots = got.filter((r) => r.clog && r.icon && C.inY(r)).slice(0, 12);
   if (g) slide("log", `<h2>Collection log</h2>${big(num(g.v), g.v === 1 ? "new slot" : "new slots")}${placeText(g)}`, { side: slots.length && `<ul class="wr-i">${slots.map((r) => `<li data-tip="${esc(r.item)}">${ico(r.icon, r.item)}</li>`).join("")}</ul>` });

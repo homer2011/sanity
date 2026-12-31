@@ -20,6 +20,9 @@ sanitydb-*.json
 # Finished events: members, drops and Discord links. Needed on the web server, not here
 /website-new/archive/
 
+# Photos of people for Wrapped. Needed on the web server, not here
+/website-new/wrapped-pics/
+
 # --- Private notes ---
 /REDESIGN PLAN.md
 
