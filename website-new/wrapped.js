@@ -86,6 +86,8 @@ const WRAP_TYPES = {
   events: ["tile points in the bingos", "The Tile Goblin", "Bingo Nan", "The Event Hunter", "Sweats for a Badge", "Sleeps After the Bingo"],
 };
 const pick = (l, i) => l[Math.abs(i) % l.length];
+// For most of the year at one raid
+const WRAP_HOME = { theatre_of_blood: "Verzik's Stalker", chambers_of_xeric: "Olm's Stepchild", tombs_of_amascut: "The Tomb Raider", tombs_of_amascut_expert: "The Tomb Raider", the_fractured_archive: "The Archive Rat" };
 // Titles for something special. h: hours bossed. s: 0 is the best of the clan, 1 the last one, or not in the list at all
 const WRAP_ODD = [
   ({ s, h }) => h >= 100 && s.ehb < .4 && s.loot > .6 && ["Dry as a Camel's Arse", `${num(h)} hours bossed and hardly a drop`],
@@ -93,7 +95,7 @@ const WRAP_ODD = [
   ({ s, v }) => s.voice < .2 && s.ehb > .7 && ["Just Here for the Gossip", `${num(v.voice)} hours in voice, ${num(v.ehb || 0)} hours bossed`],
   ({ s, v }) => s.ehb < .2 && s.messages > .6 && s.voice > .6 && ["Silent but Deadly", `${num(v.ehb)} hours bossed, ${plural(v.messages || 0, "message")}`],
   ({ rode, v }) => rode > 4 && rode > (v.carries || 0) && ["Professional Backpack", `Carried through ${rode} diary times`],
-  ({ boss, h }) => boss && h >= 100 && boss[1] > h * .6 && ["One-Trick Pony", `${num(boss[1])} of ${num(h)} hours at ${boss[0]}`],
+  ({ boss, h }) => boss && h >= 100 && boss[1] > h * .75 && [WRAP_HOME[boss[2]] || "One-Trick Pony", `${num(boss[1])} of ${num(h)} hours at ${boss[0]}`],
   ({ mate }) => mate && mate[1] > 9 && mate[1] > mate[2] * .6 && ["Joined at the Hip", `${mate[1]} of ${mate[2]} drops and PBs with ${mate[0]}`],
 ];
 function wrapType(C, name, o = {}) {
@@ -110,8 +112,8 @@ function wrapType(C, name, o = {}) {
   if (good.length > 3) return { t: pick(["The All-rounder", "The Show-off", "Main Character Syndrome", "Teacher's Pet"], l[0].n), x: `In the top 20% of the clan in ${good.length} of ${all.length} things` };
   return { t: pick(T.slice(1), l[0].n), x: l[0].s < .5 ? `Place ${l[0].n} of ${l[0].of} in ${x0}` : `Best at: ${x0}` };
 }
-// The boss with the most hours, from the years of all accounts: [name, hours]
-const topBoss = (year) => { const o = {}; for (const { d } of year) for (const m in d.b) o[m] = (o[m] || 0) + d.b[m][1]; const [m, h] = Object.entries(o).sort((a, b) => b[1] - a[1])[0] || []; return m && [bossName(m), h]; };
+// The boss with the most hours, from the years of all accounts: [name, hours, metric]
+const topBoss = (year) => { const o = {}; for (const { d } of year) for (const m in d.b) o[m] = (o[m] || 0) + d.b[m][1]; const [m, h] = Object.entries(o).sort((a, b) => b[1] - a[1])[0] || []; return m && [bossName(m), h, m]; };
 // All diary points there are, when a member had every time of the diary at its highest tier before the end of the year. Otherwise 0
 const diaryDone = (C, times, name) => {
   const B = Object.fromEntries(bestPbs(C.P.filter((p) => p.t < C.b), name).map((p) => [p.b + "|" + p.n, p.s]));
