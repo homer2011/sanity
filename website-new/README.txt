@@ -25,7 +25,8 @@ Files
   calc.js      PB format, ranks, activity, events, matching drops to log items
   scene.js     the landscapes
   parade.js    the walking characters on the front page, and their backgrounds
-  wrapped.js   Wrapped, the year in slides (#wrapped). For a new year: change WRAP_YEAR at the top,
+  wrapped.js   Wrapped, the year in slides (#wrapped). Its numbers come from /api/wrapped, which collects them in
+               December and January. For a new year: change WRAP_YEAR at the top,
                the menu item in index.html, and the month the front page shows it (wrapBar in app.js)
   app.js       all pages. EVENT_BOSS near the top picks the boss picture per event
   items.js     item icons and boss pictures

@@ -1,7 +1,8 @@
 "use strict";
 /* Wrapped: the year of a member in slides, and the year of the clan.
    #wrapped shows the clan, #wrapped/2026/Name the member, #wrapped/2026/Name/4 one slide.
-   Everything is worked out in the browser from what the other pages use too. From the voice channels
+   The numbers come in one answer from the clan's own server (/api/wrapped), which collects the ones from WiseOldMan
+   beforehand. Without that answer they are worked out from what the other pages use too. From the voice channels
    only the hours are known here, never who was there together. */
 const WRAP_YEAR = 2026, WRAP_FIRST = 2026; // the last and the first year with a Wrapped
 const wrapLink = (n, y = WRAP_YEAR) => `#wrapped/${y}/${enc(nameOf(n))}`;
@@ -18,17 +19,22 @@ const wrapLog = async (all, key, path, shrink, n, a) => {
   const l = await cached(key + n, 10, async () => rows(await json(`${API}${path}?per_page=${n}`, 90)).map(shrink));
   return l.length < n || l.at(-1).t < a ? l : all();
 };
+// The name of an account as WiseOldMan has it
+const womKey = (n) => normName(n).replace(/-/g, " ");
+// The answer of the clan's own server, or null
+const wrapSaved = (y) => api(`/wrapped/${y}`, 10).catch(() => null);
 // What everybody did in a year: { list: { ehb, log, messages, ... }, each { name: number } }. Null when a source gives no answer
 const WRAPS = {};
 function wrapClan(y) {
   const old = WRAPS[y]; if (old && Date.now() - old.t < 6e5) return old.p;
   const p = (async () => {
-    await users();
+    const [S] = await Promise.all([wrapSaved(y), users()]), A = S?.accounts || {};
     const a = Date.UTC(y, 0, 1), b = Date.UTC(y + 1, 0, 1), last = Date.now() >= b ? 11 : new Date().getUTCMonth(), inY = (x) => x.t >= a && x.t < b;
     const group = (metric) => wom(`/groups/${GROUP}/gained?metric=${metric}&${yearRange(y)}&limit=50`).catch(() => null);
     const [act, ehb, log, D, P, pt, evs] = await Promise.all([
-      Promise.all(Array.from({ length: last + 1 }, (_, i) => api(`/monthactivity?month=${y}-${String(i + 1).padStart(2, "0")}`, i < last ? 720 : 10))).catch(() => null),
-      group("ehb"), group("collections_logged"), wrapLog(drops, "drops", "/drops", smallDrop, 8000, a), pbs(), wrapLog(points, "points", "/points", smallPoint, 15000, a),
+      ...S ? [null, null, null, S.drops.map(([Id, submitter, member_names, notes, value, status_name, t]) => ({ ...smallDrop({ Id, submitter, member_names, notes, value, status_name }), t: t * 1000 })),
+        S.pbs.map(([id, b, n, time, who, t, st]) => ({ id, b, n: +n || 1, s: secs(time), who: list(who), img: "", t: t == null ? NaN : t * 1000, ok: st === 2 })), []] : [Promise.all(Array.from({ length: last + 1 }, (_, i) => api(`/monthactivity?month=${y}-${String(i + 1).padStart(2, "0")}`, i < last ? 720 : 10))).catch(() => null),
+      group("ehb"), group("collections_logged"), wrapLog(drops, "drops", "/drops", smallDrop, 8000, a), pbs(), wrapLog(points, "points", "/points", smallPoint, 15000, a)],
       eventList().then((l) => Promise.all(l.filter((e) => e.start >= a && e.start < b && e.end < Date.now()).map((e) => eventData(e.id).catch(() => null)))).catch(() => []),
     ]);
     const L = {}, add = (k, n, v) => { const u = userOf(n); if (u && v > 0) { const o = L[k] ??= {}; o[u.displayName] = (o[u.displayName] || 0) + v; } }, per = { messages: {}, voice: {} };
@@ -36,12 +42,21 @@ function wrapClan(y) {
     // Without a number at the start of the year, everything in the log would count as new
     for (const r of new Map((log || []).map((r) => [r.player.id, r])).values()) if (r.data.start >= 0) add("log", r.player.displayName, r.data.gained);
     (act || []).forEach((m, i) => { for (const x of m.members) for (const [k, v] of [["messages", x.messages], ["voice", x.voiceHours]]) { add(k, x.displayName, v); (per[k][x.displayName] ??= Array(12).fill(0))[i] = v; } });
+    if (S) {
+      const W = {}; for (const n in NAMES) W[womKey(n)] ??= NAMES[n].displayName;
+      // All accounts of a member, or what they have in the WiseOldMan group when that is more: those lists are newer
+      const group = {}; for (const n in S.ehb) group[W[n]] = (group[W[n]] || 0) + S.ehb[n];
+      for (const u of USERS) add("ehb", u.displayName, Math.max(sum(u.rsns, (n) => A[womKey(n)]?.h || 0), group[u.displayName] || 0));
+      for (const n in S.log) add("log", W[n], S.log[n]);
+      for (const n in S.points) add("points", n, S.points[n]);
+      for (const k in per) for (const n in S[k]) { per[k][n] = S[k][n]; add(k, n, sum(S[k][n], (v) => v)); }
+    }
     const dy = D.filter((d) => d.st === "APPROVED" && inY(d) && realDrop(d)), py = P.filter(inY), rec = clanRecords(P).flatMap((r) => r.H.slice(1).filter(inY).map((q) => ({ r, q })));
     for (const d of dy) for (const w of new Set(d.who.map(nameOf))) { add("drops", w, 1); add("loot", w, d.v); if (d.who.filter((x) => userOf(x)).length > 1) add("clan", w, 1); }
     for (const u of USERS) { const r = pbRuns(P, u.displayName).filter((x) => x.pb && inY(x)); if (r.length) add("pbs", u.displayName, r.length); }
-    const pts = pt.filter((x) => inY(x)); for (const x of pts) add("points", x.n, x.p);
+    for (const x of pt.filter(inY)) add("points", x.n, x.p);
     const E = evs.filter(Boolean); for (const e of E) for (const p of e.players) add("events", p.name, p.pts);
-    return { y, a, b, last, over: Date.now() >= b, L, per, all: D, D: dy, P, py, pts, rec, E, inY };
+    return { y, a, b, over: Date.now() >= b, L, A, per, all: D, D: dy, P, py, rec, E, inY };
   })();
   WRAPS[y] = { t: Date.now(), p }; p.catch(() => delete WRAPS[y]); return p;
 }
@@ -58,18 +73,22 @@ function wrapType(C, name) {
   if (l[0].n > 1 && good.length > 3) return { t: "The All-rounder", x: `In the top 20% of the clan in ${good.length} of ${Object.keys(WRAP_TYPES).length} things` };
   const [t, x] = WRAP_TYPES[l[0].k]; return { t, x: l[0].n === 1 ? `Number 1 of the clan in ${x}` : l[0].s < .5 ? `Place ${l[0].n} of ${l[0].of} in ${x}` : `Best at: ${x}` };
 }
-// The year of every account of a member on WiseOldMan
-const wrapYear = (u, y) => perRsn(u, (n) => wom(`/players/${enc(n)}/gained?${yearRange(y)}`));
+// The year of every account of a member, { h: hours, b: { boss: [kills, hours] } }. From the clan's server, and from
+// WiseOldMan for an account that is not there yet
+const wrapYear = (u, C) => perRsn(u, async (n) => C.A[womKey(n)] || missing(wom(`/players/${enc(n)}/gained?${yearRange(C.y)}`)).then((d) => d && {
+  h: Math.max(0, d.data.computed?.ehb?.value.gained || 0),
+  b: Object.fromEntries(Object.entries(d.data.bosses).filter(([, b]) => b.kills.gained > 0).map(([m, b]) => [m, [b.kills.gained, Math.max(0, b.ehb.gained)]])),
+}));
 // Kills and hours per boss in a year, all accounts together
-const wrapBosses = async (u, y) => {
+const wrapBosses = async (u, C) => {
   const o = {};
-  for (const { d } of await wrapYear(u, y)) for (const [m, b] of Object.entries(d.data.bosses)) if (b.kills.gained > 0) { const e = o[m] ??= { m, kc: 0, h: 0 }; e.kc += b.kills.gained; e.h += Math.max(0, b.ehb.gained); }
+  for (const { d } of await wrapYear(u, C)) for (const [m, [kc, h]] of Object.entries(d.b)) { const e = o[m] ??= { m, kc: 0, h: 0 }; e.kc += kc; e.h += h; }
   return Object.values(o).sort((a, b) => b.h - a.h || b.kc - a.kc);
 };
-// Hours bossed per month, from the history of every account
+// Hours bossed per month, all accounts together. The history of WiseOldMan is less exact: it has the EHB rates of back then
 const wrapMonths = async (u, C) => {
-  const l = addLines((await perRsn(u, (n) => womLine(n, "ehb"))).map((x) => x.d).filter((x) => x.length)), at = (t) => (l.findLast((p) => p.t <= t) || l[0])?.v || 0;
-  return Array.from({ length: 12 }, (_, i) => Math.max(0, at(Date.UTC(C.y, i + 1, 1)) - at(Date.UTC(C.y, i, 1))));
+  const l = await perRsn(u, async (n) => C.A[womKey(n)]?.m || womLine(n, "ehb").then((l) => { const at = (t) => (l.findLast((p) => p.t <= t) || l[0])?.v || 0; return Array.from({ length: 12 }, (_, i) => Math.max(0, at(Date.UTC(C.y, i + 1, 1)) - at(Date.UTC(C.y, i, 1)))); }));
+  return Array.from({ length: 12 }, (_, i) => sum(l, (x) => x.d[i] || 0));
 };
 
 /* ---------- The slides of a member ---------- */
@@ -80,16 +99,16 @@ const columns = (l, names, say, every = 1) => { const mx = Math.max(...l) || 1, 
 const monthBars = (l, unit) => columns(l, MONTHS.map((m) => m[0]), `Per month: ${l.map((v, i) => `${MONTHS[i]} ${num(v)}`).join(", ")} ${unit}`) + `<p>Busiest month: ${MONTHS[best(l)]}, ${num(Math.max(...l))} ${unit}</p>`;
 async function wrapSlides(u, C) {
   const n = u.displayName, k = normName(n), S = [], is = (w) => normName(nameOf(w)) === k, mine = (x) => x.who.some(is), at = (key) => wrapPlace(C, key, n), slide = (id, html, o = {}) => S.push({ id, html, ...o });
-  // The lists of the clan only have the accounts in the WiseOldMan group. The number of a member has all their accounts, when WiseOldMan answers in time
+  // Without the clan's server the lists only have the accounts in the WiseOldMan group. Then the number of a member still has all their accounts, when WiseOldMan answers in time
   const late = new Promise((ok) => setTimeout(ok, 5000, []));
-  const [rows, log, year] = await Promise.all([dropRows(u, memberDrops(C.all.filter(C.inY), n)).catch(() => []), rankLog().catch(() => []), Promise.race([wrapYear(u, C.y).catch(() => []), late])]);
+  const [rows, log, year] = await Promise.all([dropRows(u, memberDrops(C.all.filter(C.inY), n)).catch(() => []), rankLog().catch(() => []), Promise.race([wrapYear(u, C).catch(() => []), late])]);
   const D = C.D.filter(mine).sort((a, b) => b.v - a.v), runs = pbRuns(C.P, n).filter((p) => p.pb && C.inY(p)), type = wrapType(C, n);
   slide("start", `<p class="lead">Sanity Wrapped ${C.y}</p><h1 class="huge fit">${esc(n)}</h1><p class="wr-t">${rankIcon(u.rank_name)}${esc(cap(u.rank_name))}, in the clan since ${date(Date.parse(u.joinDate))}</p>${C.over ? "" : `<p class="mu">${C.y} is not over yet. These are the numbers until today.</p>`}`, { side: `<div class="model" ${u.rsns.length ? `data-model="${esc(u.rsns.join("|"))}"` : ""}><p class="model-note">Loading character</p><button class="model-pause" hidden></button></div>` });
 
-  const own = sum(year, (x) => Math.max(0, x.d.data.computed?.ehb?.value.gained || 0)), h = own >= .5 ? { ...at("ehb"), v: Math.max(own, at("ehb")?.v || 0) } : at("ehb");
+  const own = sum(year, (x) => x.d.h), h = own >= .5 ? { ...at("ehb"), v: Math.max(own, at("ehb")?.v || 0) } : at("ehb");
   if (h) {
     slide("hours", `<h2>Hours bossed</h2>${big(num(h.v), h.v >= 48 ? `hours, or ${dec(h.v / 24)} days without a break` : "hours")}${placeText(h)}`, { side: '<div data-later></div><p class="mu">Efficient hours (EHB) from WiseOldMan</p>', later: () => wrapMonths(u, C).then((l) => Math.max(...l) >= 1 ? monthBars(l, "hours") : "") });
-    slide("boss", '<h2>Favourite boss</h2><div data-later></div>', { later: () => wrapBosses(u, C.y).then((l) => {
+    slide("boss", '<h2>Favourite boss</h2><div data-later></div>', { later: () => wrapBosses(u, C).then((l) => {
       if (!l.length) return '<p class="wr-t">No kills were counted.</p>';
       const [f, ...r] = l, mx = f.h || 1; return `${bossM(f.m, 900, "boss")}<p class="wr-w">${esc(bossName(f.m))}</p>${big(num(f.kc), `kills in ${num(f.h)} hours`)}${r.length ? `<ol class="wr-l">${r.slice(0, 3).map((b) => `<li>${ico(bossIcon(b.m))}<span>${esc(bossName(b.m))}</span><b>${num(b.kc)}</b><i style="width:${b.h / mx * 100}%"></i></li>`).join("")}</ol>` : ""}<p>${l.length} different ${l.length === 1 ? "boss" : "bosses"} in ${C.y}</p>`;
     }) });
@@ -137,18 +156,18 @@ async function wrapSlides(u, C) {
     slide("time", `<h2>Best time to play</h2><p class="wr-n"><b>${hh(i)}</b><span>to ${hh(i + 1)}</span></p><p>${H[i]} drops and PBs in this hour</p><p>Best day of the week: ${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][best(W)]}</p>`, { side: columns(H, H.map((_, x) => String(x)), `Drops and PBs per hour of the day: ${H.map((x, j) => `${hh(j)} ${x}`).join(", ")}`, 3) + '<p class="mu">When drops and PBs were submitted, in your own time zone</p>' });
   }
   const facts = [h && [num(h.v), "hours bossed"], loot(at("loot")), d && [num(d.v), d.v === 1 ? "drop" : "drops"], q && [num(q.v), q.v === 1 ? "new PB" : "new PBs"], m && [num(m.v), "messages"], v && v.v >= 1 && [num(v.v), "hours in voice"], g && [num(g.v), "new log slots"], p && [num(p.v), "clan points"]].filter(Boolean).slice(0, 6);
-  slide("end", `<p class="lead">${esc(n)} is</p><h2 class="huge wr-type">${type.t}</h2><p class="wr-t">${type.x}</p><div class="row"><button class="btn" data-copy>Copy link</button><button class="btn ghost" data-pic="copy" hidden>Copy picture</button><button class="btn ghost" data-pic="save">Save picture</button></div><p class="wr-ok" role="status"></p><p><a href="#wrapped">The year of the clan</a></p>`, { side: '<canvas class="wr-card" width="1080" height="1350" role="img"></canvas>', card: { n, y: C.y, type, facts, u } });
+  slide("end", `<p class="lead">${esc(n)} is</p><h2 class="huge wr-type">${type.t}</h2><p class="wr-t">${type.x}</p><div class="row"><button class="btn" data-copy>Copy link</button><button class="btn ghost" data-pic="copy" hidden>Copy picture</button><button class="btn ghost" data-pic="save">Save picture</button></div><p class="wr-ok" role="status"></p><p><a href="#wrapped">The year of the clan</a></p>`, { side: '<canvas class="wr-card" width="1080" height="1350" role="img"></canvas>', card: { n, C, type, facts, u } });
   return S;
 }
 const loot = (x) => x && [gp(x.v * 1e6), "in drops"];
 
 /* ---------- The picture to share ---------- */
 const picOf = (src) => new Promise((ok) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
-async function wrapCard(cv, { n, y, type, facts, u }) {
-  const c = cv.getContext("2d"), W = cv.width, H = cv.height, dis = '"Big Shoulders Display", Impact, sans-serif', body = 'Barlow, "Segoe UI", sans-serif';
+async function wrapCard(cv, { n, C, type, facts, u }) {
+  const y = C.y, c = cv.getContext("2d"), W = cv.width, H = cv.height, dis = '"Big Shoulders Display", Impact, sans-serif', body = 'Barlow, "Segoe UI", sans-serif';
   cv.setAttribute("aria-label", `${n}, Sanity Wrapped ${y}. ${type.t}. ${facts.map((f) => f.join(" ")).join(", ")}`);
   const svg = (s) => picOf("data:image/svg+xml," + enc(s.replace("<svg ", `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" `)));
-  const [back, front] = scene("dawn", n.length + 2, W, H, .3), top = await wrapBosses(u, y).catch(() => []), art1 = top.find((b) => BOSS_ART[b.m]);
+  const [back, front] = scene("dawn", n.length + 2, W, H, .3), top = await wrapBosses(u, C).catch(() => []), art1 = top.find((b) => BOSS_ART[b.m]);
   const [bg, fg, pic] = await Promise.all([svg(back), svg(front), art1 && picOf(art(BOSS_ART[art1.m].replace(/ /g, "_") + ".png", 700)), ...['900 90px "Big Shoulders Display"', "600 34px Barlow"].map((f) => document.fonts.load(f).catch(() => {}))]);
   c.fillStyle = "#050913"; c.fillRect(0, 0, W, H); if (bg) c.drawImage(bg, 0, 0, W, H);
   if (pic) { const k = Math.min(620 / pic.width, 620 / pic.height); c.drawImage(pic, W - pic.width * k - 30, 640 - pic.height * k / 2, pic.width * k, pic.height * k); }
@@ -199,7 +218,7 @@ function wrapped(y, name, i) {
     el.ontouchend = (e) => { if (!x0) return; const dx = e.changedTouches[0].clientX - x0[0], dy = e.changedTouches[0].clientY - x0[1]; x0 = null; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) go(at + (dx < 0 ? 1 : -1)); };
     wrapped.key = (e) => { if (!el.isConnected || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.("input")) return; if (e.key === "ArrowRight") go(at + 1); if (e.key === "ArrowLeft") go(at - 1); };
     show();
-  }, `Loading ${y}. The first time takes about 15 seconds`);
+  }, `Loading ${y}. The first time takes a few seconds`);
 }
 document.addEventListener("keydown", (e) => wrapped.key?.(e));
 // A number that counts up. The end is always the real text
@@ -222,5 +241,5 @@ function wrapHome(y) {
       ${D ? `<p class="wr-d">${ico(itemId(D.notes))}<span>Best drop of the year: <b>${esc(dropName(D))}</b>, ${gp(D.v * 1e6)}, by ${names(D.who)} on ${date(D.t)}</span></p>` : ""}
       <div class="wr-tops">${top("ehb", "Hours bossed")}${top("loot", "Value of drops", (v) => gp(v * 1e6))}${top("clan", "Drops with the clan")}${top("pbs", "New PBs")}${top("messages", "Messages")}${top("voice", "Hours in voice")}${top("log", "New log slots")}${top("events", "Tile points", dec)}</div>
       <p class="faint">Only members who are in the clan now are counted in the lists.</p>`;
-  }, `Loading ${y}. The first time takes about 15 seconds`);
+  }, `Loading ${y}. The first time takes a few seconds`);
 }

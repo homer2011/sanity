@@ -4645,6 +4645,31 @@ def get_personal_bests_data_limited():
             print("MySQL connection closed")
 
 
+PERSONAL_BESTS_QUERY = """
+    SELECT
+        p.submissionId,
+        GROUP_CONCAT(u.displayName ORDER BY FIND_IN_SET(u.userId, p.members) SEPARATOR ', ') AS member_names,
+        b.name AS boss_name,
+        p.scale,
+        p.time,
+        p.imageUrl,
+        p.submittedDate,
+        p.status
+    FROM
+        sanity2.personalbests p
+    JOIN
+        sanity2.users u ON FIND_IN_SET(u.userId, p.members) > 0
+    JOIN
+        sanity2.bosses b ON b.id = p.bossId 
+    where (p.status = 2 or p.status = 6) and p.bossId not in (38,39,42)
+    GROUP BY
+        p.submissionId, p.submitterUserId, p.members, p.status,
+        p.bossId, p.scale, p.time, p.imageUrl, p.submittedDate
+    ORDER BY
+        submissionId DESC
+"""
+
+
 @app.route('/api/personalbests', methods=['GET'])
 def get_personal_bests_data():
     """
@@ -4656,31 +4681,7 @@ def get_personal_bests_data():
         connection = mysql.connector.connect(**DB_CONFIG)
         cursor = connection.cursor(dictionary=True)
 
-        # Updated query for personalbests
-        query = """
-            SELECT
-                p.submissionId,
-                GROUP_CONCAT(u.displayName ORDER BY FIND_IN_SET(u.userId, p.members) SEPARATOR ', ') AS member_names,
-                b.name AS boss_name,
-                p.scale,
-                p.time,
-                p.imageUrl,
-                p.submittedDate,
-                p.status
-            FROM
-                sanity2.personalbests p
-            JOIN
-                sanity2.users u ON FIND_IN_SET(u.userId, p.members) > 0
-            JOIN
-                sanity2.bosses b ON b.id = p.bossId 
-            where (p.status = 2 or p.status = 6) and p.bossId not in (38,39,42)
-            GROUP BY
-                p.submissionId, p.submitterUserId, p.members, p.status,
-                p.bossId, p.scale, p.time, p.imageUrl, p.submittedDate
-            ORDER BY
-                submissionId DESC
-        """
-        cursor.execute(query)
+        cursor.execute(PERSONAL_BESTS_QUERY)
         personal_bests_data = cursor.fetchall()
         return jsonify(personal_bests_data)
 
@@ -5336,6 +5337,330 @@ def _runeprofile_loop():
 
 
 threading.Thread(target=_runeprofile_loop, daemon=True).start()
+
+
+# --- WRAPPED: THE YEAR OF EVERY MEMBER ---
+# Everything the website needs for Wrapped, in one answer. The numbers of WiseOldMan are collected here one
+# account at a time and kept in sanitybingo.wrapped_copies. So visitors never wait for WiseOldMan, and don't use
+# up the 20 requests a minute they have there. The table can always be emptied, then it is filled again.
+WRAPPED_FIRST = 2026
+WRAPPED_KEEP = 30 * 60  # the answer, and the lists of the whole clan
+WRAPPED_ACCOUNT_KEEP = 12 * 60 * 60
+WRAPPED_FINAL = 24 * 60 * 60  # what was asked this long after a month or year stays as it is
+WRAPPED_ACCOUNTS = 20  # accounts per turn
+WRAPPED_CLAN, WRAPPED_ANSWER = '@clan', '@answer'  # stored between the accounts; no account can have these names
+_wrapped = {"table": False, "wait": {}, "renewing": threading.Lock()}
+
+
+def _wrapped_connect():
+    connection = mysql.connector.connect(**BINGO_DB_CONFIG)
+    connection.autocommit = True
+    if not _wrapped["table"]:
+        cursor = connection.cursor()
+        cursor.execute("SHOW TABLES LIKE 'wrapped_copies'")
+        if not cursor.fetchall():
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS wrapped_copies (
+                    year SMALLINT NOT NULL,
+                    name VARCHAR(50) NOT NULL,
+                    saved_at BIGINT NOT NULL,
+                    data MEDIUMBLOB NOT NULL,
+                    PRIMARY KEY (year, name)
+                ) DEFAULT CHARSET=utf8mb4
+            """)
+        cursor.close()
+        _wrapped["table"] = True
+    return connection
+
+
+def _wrapped_lock(cursor, name, wait=0):
+    """Only one worker at a time. The lock is gone when the connection closes."""
+    cursor.execute("SELECT GET_LOCK(%s, %s) AS free", ("sanity_wrapped_" + name, wait))
+    return cursor.fetchall()[0]['free'] == 1
+
+
+def _wrapped_save(cursor, year, name, data):
+    cursor.execute("REPLACE INTO wrapped_copies (year, name, saved_at, data) VALUES (%s, %s, %s, %s)",
+                   (year, name, int(time.time()), _runeprofile_pack(data)))
+
+
+def _wrapped_month(year, i):
+    """The first moment of month i (0 is January, 12 is January of the next year)."""
+    return datetime.datetime(year + i // 12, i % 12 + 1, 1)
+
+
+def _wrapped_epoch(moment):
+    return int((moment - datetime.datetime(1970, 1, 1)).total_seconds())
+
+
+def _wrapped_wom(path, year, first=0, end=12):
+    """What WiseOldMan has from the start of month first to the start of month end. None for an unknown account."""
+    dates = "&".join(f"{key}={_wrapped_month(year, i):%Y-%m-%d}T00:00:00.000Z"
+                     for key, i in (("startDate", first), ("endDate", end)))
+    resp = _wom_get_paced(f"{WOM_API_BASE}{path}{'&' if '?' in path else '?'}{dates}")
+    if resp.status_code in (400, 404):
+        return None
+    resp.raise_for_status()
+    return resp.json()
+
+
+def _wrapped_months(year):
+    """How many months of the year have started."""
+    now = datetime.datetime.utcnow()
+    return 12 if now.year > year else now.month
+
+
+def _wrapped_clan(year, old, old_at):
+    """{ehb, log, months}: what every account in the WiseOldMan group gained, in the year and per month."""
+    def gained(metric, first=0, end=12):
+        rows = _wrapped_wom(f"/groups/{WOM_GROUP_ID}/gained?metric={metric}&limit=50", year, first, end)
+        if rows is None:
+            raise RuntimeError("WiseOldMan does not know the group")
+        return {_wom_same(row['player']['username']): row['data'] for row in rows}
+
+    def hours(rows):
+        return {name: round(data['gained'], 2) for name, data in rows.items() if data['gained'] > 0}
+
+    kept = (old or {}).get('months') or []
+    months = [kept[i] if i < len(kept) and old_at > _wrapped_epoch(_wrapped_month(year, i + 1)) + WRAPPED_FINAL
+              else hours(gained('ehb', i, i + 1)) for i in range(_wrapped_months(year))]
+    # Without a number at the start of the year, everything in the log would count as new
+    log = {name: data['gained'] for name, data in gained('collections_logged').items()
+           if data['gained'] > 0 and data['start'] >= 0}
+    ehb = gained('ehb')
+    return {"ehb": hours(ehb), "log": log, "months": months, "accounts": sorted(ehb)}
+
+
+def _wrapped_spread(year, months, missing, line):
+    """WiseOldMan counts a month from the first to the last update in it. What was gained between two updates in
+    different months is missing then, and is spread here over the days between those updates."""
+    points = sorted((datetime.datetime.strptime(p['date'][:19], '%Y-%m-%dT%H:%M:%S'), p['value'])
+                    for p in line or [] if p['value'] >= 0)
+    steps = [(a, b, max(0, after - before)) for (a, before), (b, after) in zip(points, points[1:]) if a.month != b.month]
+    if not any(gain for _, _, gain in steps):
+        steps = [(a, b, (b - a).total_seconds()) for a, b, _ in steps]
+    total = sum(gain for _, _, gain in steps)
+    months = list(months)
+    for a, b, gain in steps:
+        for i in range(a.month - 1, b.month):
+            days = min(b, _wrapped_month(year, i + 1)) - max(a, _wrapped_month(year, i))
+            months[i] += missing * gain / total * (days / (b - a))
+    return months
+
+
+def _wrapped_account(year, name, clan, old, old_at):
+    """{h, b, m, raw}: hours bossed (EHB), {boss: [kills, hours]} and the hours per month of one account.
+    raw is what WiseOldMan has per month, without the hours between two months. Always with the EHB rates of
+    today, because the history (snapshots) of WiseOldMan has the rates of back then."""
+    path = "/players/" + requests.utils.quote(name)
+    year_data = _wrapped_wom(path + "/gained", year)
+    if year_data is None:
+        return {"h": 0, "b": {}, "m": [], "raw": []}
+    hours = max(0, ((year_data['data'].get('computed') or {}).get('ehb') or {}).get('value', {}).get('gained') or 0)
+    bosses = {metric: [boss['kills']['gained'], round(max(0, boss['ehb']['gained']), 2)]
+              for metric, boss in year_data['data']['bosses'].items() if boss['kills']['gained'] > 0}
+
+    raw, kept = [], (old or {}).get('raw') or []
+    for i in range(_wrapped_months(year)):
+        if name in clan['accounts']:
+            raw.append(clan['months'][i].get(name, 0))
+        elif i < len(kept) and old_at > _wrapped_epoch(_wrapped_month(year, i + 1)) + WRAPPED_FINAL:
+            raw.append(kept[i])
+        elif hours < 1:
+            raw.append(0)
+        else:
+            month = _wrapped_wom(path + "/gained", year, i, i + 1) or {"data": {}}
+            value = ((month['data'].get('computed') or {}).get('ehb') or {}).get('value', {}).get('gained') or 0
+            raw.append(round(max(0, value), 2))
+    months, missing = raw, hours - sum(raw)
+    if missing >= 1:
+        months = _wrapped_spread(year, raw, missing, _wrapped_wom(path + "/snapshots/timeline?metric=ehb", year))
+    return {"h": round(hours, 2), "b": bosses, "m": [round(v, 2) for v in months], "raw": raw}
+
+
+def _wrapped_round(year):
+    """One turn of the background thread: the lists of the clan, and the accounts that wait the longest.
+    True when more accounts are waiting."""
+    connection = _wrapped_connect()
+    try:
+        cursor = connection.cursor(dictionary=True)
+        if not _wrapped_lock(cursor, "accounts"):
+            return False
+        now, final = time.time(), _wrapped_epoch(_wrapped_month(year, 12)) + WRAPPED_FINAL
+        cursor.execute("SELECT name, saved_at FROM wrapped_copies WHERE year = %s", (year,))
+        saved = {row['name']: row['saved_at'] for row in cursor.fetchall()}
+
+        def due(name, keep):
+            return saved.get(name, 0) < min(final, now - keep) and _wrapped["wait"].get(name, 0) < now
+
+        def load(name):
+            cursor.execute("SELECT data FROM wrapped_copies WHERE year = %s AND name = %s", (year, name))
+            row = cursor.fetchall()
+            return _runeprofile_unpack(row[0]['data']) if row else None
+
+        clan = load(WRAPPED_CLAN)
+        if due(WRAPPED_CLAN, WRAPPED_KEEP):
+            clan = _wrapped_clan(year, clan, saved.get(WRAPPED_CLAN, 0))
+            _wrapped_save(cursor, year, WRAPPED_CLAN, clan)
+
+        cursor.execute("SELECT mainRSN, altRSN, alt2RSN FROM sanity2.users WHERE isActive = 1")
+        accounts = {_wom_same(value) for row in cursor.fetchall() for value in row.values() if _wom_rsn(value)}
+        waiting = sorted((saved.get(name, 0), name) for name in accounts if due(name, WRAPPED_ACCOUNT_KEEP))
+        failed = 0
+        for old_at, name in waiting[:WRAPPED_ACCOUNTS]:
+            try:
+                _wrapped_save(cursor, year, name, _wrapped_account(year, name, clan, load(name), old_at))
+                failed = 0
+            except (requests.RequestException, KeyError, TypeError, ValueError) as err:
+                print(f"No Wrapped numbers for {name}: {type(err).__name__}")
+                _wrapped["wait"][name] = time.time() + WRAPPED_KEEP
+                failed += 1
+                if failed == 3:  # then it is WiseOldMan, not the account
+                    return False
+        return len(waiting) > WRAPPED_ACCOUNTS
+    finally:
+        connection.close()
+
+
+def _wrapped_numbers(cursor, year):
+    """The answer for the website, from the copies and the clan's own tables."""
+    cursor.execute("SELECT name, data FROM wrapped_copies WHERE year = %s AND name <> %s", (year, WRAPPED_ANSWER))
+    accounts = {row['name']: _runeprofile_unpack(row['data']) for row in cursor.fetchall()}
+    clan = accounts.pop(WRAPPED_CLAN, {})
+    for account in accounts.values():
+        account.pop('raw', None)
+    dates = (_wrapped_month(year, 0), _wrapped_month(year, 12))
+
+    cursor.execute("SELECT userId, displayName FROM sanity2.users WHERE isActive = 1 AND displayName <> %s",
+                   (OUTSIDER_NAME,))
+    names = {row['userId']: row['displayName'] for row in cursor.fetchall()}
+
+    def per_month(query, number):
+        months = {}
+        cursor.execute(query, dates)
+        for row in cursor.fetchall():
+            if row['userId'] in names:
+                months.setdefault(names[row['userId']], [0] * 12)[row['month'] - 1] = number(row['total'] or 0)
+        return months
+
+    messages = per_month("""
+        SELECT authorID AS userId, MONTH(datetimeMSG) AS month, COUNT(*) AS total FROM sanity2.loggedmsgs
+        WHERE datetimeMSG >= %s AND datetimeMSG < %s GROUP BY authorID, MONTH(datetimeMSG)
+    """, int)
+    try:
+        voice = per_month("""
+            SELECT userId, MONTH(day) AS month, SUM(socialSeconds) AS total FROM sanity2.userdaily
+            WHERE day >= %s AND day < %s GROUP BY userId, MONTH(day)
+        """, lambda seconds: round(float(seconds) / 3600, 1))
+    except mysql.connector.Error as err:  # the table is missing, or this user may not read it
+        print(f"No voice totals: {err}")
+        voice = {}
+
+    cursor.execute("""
+        SELECT u.displayName, SUM(p.points) AS total FROM sanity2.pointtracker p
+        JOIN sanity2.users u ON u.userId = p.userId
+        WHERE p.points > 0 AND p.date >= %s AND p.date < %s GROUP BY u.displayName
+    """, dates)
+    points = {row['displayName']: int(row['total']) for row in cursor.fetchall()}
+
+    # The same rows as /api/drops and /api/personalbests, without the pictures and everything else a slide has no use for
+    cursor.execute("""
+        SELECT s.Id, submitter_u.displayName AS submitter, s.notes, s.value, st.name AS status, s.submittedDate,
+               GROUP_CONCAT(u.displayName ORDER BY sp.id SEPARATOR ', ') AS member_names
+        FROM sanity2.submissions s
+        JOIN sanity2.submissionstatus st ON st.id = s.status
+        LEFT JOIN sanity2.submission_participants sp ON sp.dropId = s.Id
+        LEFT JOIN sanity2.users u ON u.userId = sp.userId
+        LEFT JOIN sanity2.users submitter_u ON submitter_u.userId = s.userId
+        WHERE st.name IN ('Approved', 'Submitted') AND s.submittedDate >= %s AND s.submittedDate < %s
+        GROUP BY s.Id, submitter_u.displayName, s.notes, s.value, st.name, s.submittedDate
+        ORDER BY s.Id DESC
+    """, dates)
+    drops = [[row['Id'], row['submitter'], row['member_names'], row['notes'], int(row['value'] or 0), row['status'],
+              _wrapped_epoch(row['submittedDate'])] for row in cursor.fetchall()]
+    cursor.execute(PERSONAL_BESTS_QUERY)
+    pbs = [[row['submissionId'], row['boss_name'], row['scale'], row['time'], row['member_names'],
+            _wrapped_epoch(row['submittedDate']) if row['submittedDate'] else None, row['status']]
+           for row in cursor.fetchall() if row['time']]
+    return {"year": year, "savedAt": int(time.time()), "accounts": accounts, "ehb": clan.get('ehb') or {},
+            "log": clan.get('log') or {}, "messages": messages, "voice": voice, "points": points, "drops": drops, "pbs": pbs}
+
+
+def _wrapped_renew(year, wait=0, now=False):
+    """Saves a new answer when the old one is too old, or always with now=True. When another worker is busy with
+    it: waits that many seconds for it."""
+    connection = _wrapped_connect()
+    try:
+        cursor = connection.cursor(dictionary=True)
+        if not _wrapped_lock(cursor, "answer", wait):
+            return
+        cursor.execute("SELECT saved_at FROM wrapped_copies WHERE year = %s AND name = %s", (year, WRAPPED_ANSWER))
+        saved = cursor.fetchall()
+        if now or not saved or saved[0]['saved_at'] < time.time() - WRAPPED_KEEP:
+            _wrapped_save(cursor, year, WRAPPED_ANSWER, _wrapped_numbers(cursor, year))
+    finally:
+        connection.close()
+
+
+def _wrapped_renew_later(year):
+    try:
+        _wrapped_renew(year)
+    except Exception as err:
+        print(f"Could not renew Wrapped {year}: {err}")
+    finally:
+        _wrapped["renewing"].release()
+
+
+def _wrapped_loop():
+    """Background thread. Collects in December and January, when Wrapped is on the front page."""
+    busy = False
+    while True:
+        more = False
+        try:
+            today = datetime.datetime.utcnow()
+            if today.month in (12, 1):
+                year = today.year - (today.month == 1)
+                _wrapped_renew(year)
+                more = _wrapped_round(year)
+                if busy and not more:
+                    _wrapped_renew(year, now=True)
+        except Exception as err:
+            print(f"Could not collect the numbers for Wrapped: {err}")
+        busy = more
+        time.sleep(5 if more else 5 * 60)
+
+
+threading.Thread(target=_wrapped_loop, daemon=True).start()
+
+
+@app.route('/api/wrapped/<int:year>', methods=['GET'])
+def get_wrapped(year):
+    """{accounts: {account: {h, b, m}}, ehb, log, messages, voice, points, drops, pbs} of a year, see _wrapped_numbers.
+    An answer that is too old is still sent, and renewed after that, so nobody has to wait."""
+    if not WRAPPED_FIRST <= year <= datetime.datetime.utcnow().year:
+        return jsonify({"error": "There is no Wrapped for this year"}), 404
+    connection = None
+    try:
+        connection = _wrapped_connect()
+        cursor = connection.cursor(dictionary=True)
+        rows = []
+        for attempt in range(2):
+            cursor.execute("SELECT saved_at, data FROM wrapped_copies WHERE year = %s AND name = %s", (year, WRAPPED_ANSWER))
+            rows = cursor.fetchall()
+            if rows or attempt:
+                break
+            _wrapped_renew(year, wait=20)
+        if not rows:
+            return jsonify({"error": "The numbers are not ready yet"}), 503
+        if rows[0]['saved_at'] < time.time() - WRAPPED_KEEP and _wrapped["renewing"].acquire(blocking=False):
+            threading.Thread(target=_wrapped_renew_later, args=(year,), daemon=True).start()
+        return _runeprofile_send(rows[0]['data'], 'application/json')
+    except mysql.connector.Error as err:
+        print(f"Error reading Wrapped: {err}")
+        return jsonify({"error": "The numbers can not be read"}), 500
+    finally:
+        if connection and connection.is_connected():
+            connection.close()
 
 
 # --- NEW BINGO BUILDER & MANAGEMENT API ENDPOINTS ---
