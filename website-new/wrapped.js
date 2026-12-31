@@ -256,9 +256,20 @@ function finder(q, to, not) {
 }
 
 /* ---------- The mountain of ranks ---------- */
-// The trail goes up from rank to rank, left and right in turn. ups: the ranks reached this year, now: the rank at the end of it
-function climb(ranks, n, start, ups, now) {
-  const ids = ranks.map((r) => r.id).sort((a, b) => a - b), N = ids.length - 1, W = 400, H = 440, R = rng(7), end = Math.max(start, ups.at(-1)?.b || 0);
+// Where the climb of a year started, and the steps to a rank that was not reached before. That counts from the first rank of the year. Without a new
+// highest rank it is the best climb after a drop: on 1 May 2026 everybody got a new rank, often a lower one
+function yearClimb(steps, now, name) {
+  const all = steps.length && steps.at(-1).b !== now ? [...steps, { b: now, to: name(now) }] : steps; // a change that the bot did not save has no date
+  const from = (i) => { let high = i < 0 ? all[0]?.a : all[i].b; const base = high; return { base, i, ups: all.slice(i + 1).filter((c) => c.b > high && (high = c.b)), rise: high - base }; };
+  if (!all.length) return { base: { b: now, to: name(now), say: "All year" }, ups: [] };
+  const first = from(-1); if (first.ups.length) return { base: { b: first.base, to: name(first.base) || all[0].was, say: "Start" }, ups: first.ups };
+  const best = all.map((c, i) => from(i)).filter((x) => x.ups.length).sort((x, y) => y.rise - x.rise || y.i - x.i)[0], c = best ? all[best.i] : all.at(-1);
+  return { base: { ...c, back: !!best, say: c.t ? (best ? "" : "Since ") + dayMonth(c.t) : "" }, ups: best?.ups || [] };
+}
+const dayMonth = (t) => date(t).replace(/ \d{4}$/, "");
+// The trail goes up from rank to rank, left and right in turn. base: where the climb started, ups: the ranks reached this year, now: the rank at the end of it
+function climb(ranks, n, base, ups, now) {
+  const ids = ranks.map((r) => r.id).sort((a, b) => a - b), N = ids.length - 1, W = 400, H = 440, R = rng(7), start = base.b, end = Math.max(start, ups.at(-1)?.b || 0);
   const at = (id) => { const i = Math.max(0, ids.indexOf(id)), k = i / N; return [W * (.5 + (i === N ? 0 : (i % 2 ? 1 : -1) * (.23 - .19 * k))), 412 - 312 * k]; };
   // The rock: five points per row, from the summit down. The left side gets the light, and the top has snow
   const P = Array.from({ length: 9 }, (_, j) => { const k = j / 8, w = k ** .85 * 196, y = 84 + k * (H - 80); return [-1, -.5, 0, .5, 1].map((x) => [W / 2 + x * w + (j && x ? (R() - .5) * 22 : j * (R() - .5) * 5), y + (j ? (R() - .5) * 16 : 0)]); });
@@ -266,10 +277,12 @@ function climb(ranks, n, start, ups, now) {
   for (let j = 0; j < 8; j++) for (let i = 0; i < 4; i++) { const [a, b, c, d] = [P[j][i], P[j][i + 1], P[j + 1][i + 1], P[j + 1][i]]; if ((i + j) % 2) { tri(a, b, d, i, j); tri(b, c, d, i, j); } else { tri(a, b, c, i, j); tri(a, c, d, i, j); } }
   const line = (a, b, c) => { const l = ids.filter((i) => i >= a && i <= b); return l.length > 1 ? `<path class="${c}" pathLength="1" d="M${l.map((i) => at(i).map((v) => v.toFixed(1)).join(" ")).join("L")}"/>` : ""; };
   const pos = (id) => `left:${(at(id)[0] / W * 100).toFixed(1)}%;top:${(at(id)[1] / H * 100).toFixed(1)}%`, side = (id) => ids.indexOf(id) % 2 ? "r" : "l";
-  const stops = [{ b: start, to: ranks.find((r) => r.id === start)?.name || "" }, ...ups];
+  const stops = [base, ...ups], on = (id) => stops.some((c) => c.b === id);
+  // The photo stands on its rank. When that covers the name two ranks higher, it goes to the middle of the point or next to it
+  const me = end === ids[N] && now === end ? "top" : !on(ids[ids.indexOf(now) + 2]) ? "" : on(now) ? "by " + side(now) : "mid";
   return `<div class="cl"><svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${rock}${line(end, ids[N], "cl-0")}${line(ids[0], start, "cl-1")}${line(start, end, "cl-2")}${ids.map((i) => { const [x, y] = at(i); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" class="${i <= end ? "on" : ""}"/>`; }).join("")}</svg>
-    <ol>${stops.map((c, i) => `<li class="${side(c.b)}" style="${pos(c.b)};--d:${(i * .28 + .3).toFixed(2)}s">${rankIcon(c.to)}<span><b>${esc(cap(c.to))}</b><small>${c.t ? date(c.t).replace(/ \d{4}$/, "") : ups.length ? "Start" : "All year"}</small></span></li>`).join("")}</ol>
-    <div class="cl-me ${end === ids[N] && now === end ? "top" : ""}" style="${pos(ids.includes(now) ? now : ids[0])};--d:${(stops.length * .28 + .3).toFixed(2)}s">${ava(n)}</div></div>`;
+    <ol>${stops.map((c, i) => `<li class="${side(c.b)}" style="${pos(c.b)};--d:${(i * .28 + .3).toFixed(2)}s">${rankIcon(c.to)}<span><b>${esc(cap(c.to))}</b><small>${c.say || (c.t ? dayMonth(c.t) : "")}</small></span></li>`).join("")}</ol>
+    <div class="cl-me ${me}" style="${pos(ids.includes(now) ? now : ids[0])};--d:${(stops.length * .28 + .3).toFixed(2)}s">${ava(n)}</div></div>`;
 }
 
 /* ---------- The slides of a member ---------- */
@@ -311,20 +324,20 @@ async function wrapSlides(u, C, other) {
   if (dry) slide("dry", `<h2>Longest dry spell</h2>${big(num(dry.days), dry.next ? "days without a drop" : "days without a drop, and counting")}<p>${dry.next ? `${date(dry.a)} to ${date(dry.b)}` : `Since ${date(dry.a)}`}, with about ${num(dry.h)} hours bossed</p>${dry.days > 60 ? "<p>That unlucky, or did you forget to post them?</p>" : dry.next ? "" : "<p>Have you tried being lucky?</p>"}`, dry.next && itemId(dry.next.notes) ? { side: `<p class="lead">Ended by ${esc(dropName(dry.next))}</p><div class="wr-big">${ico(itemId(dry.next.notes))}</div>` } : {});
   const pets = got.filter((r) => r.pet && C.inY(r));
   if (pets.length) slide("pets", `<h2>Pets</h2>${big(num(pets.length), pets.length === 1 ? "new pet" : "new pets")}<p>${pets.slice(0, 6).map((r) => esc(cap1(r.item))).join(", ")}${pets.length > 6 ? ` and ${pets.length - 6} more` : ""}</p>`, { side: `<ul class="wr-i few">${pets.slice(0, 6).map((r) => `<li data-tip="${esc(r.item)}">${ico(r.icon, r.item)}</li>`).join("")}</ul>` });
-  const p = at("points"), changes = log.filter((c) => c.n === n), steps = rankSteps(log, n).filter((c) => C.inY(c)), start = steps[0]?.a;
-  // Only the steps to a rank that was not reached before
-  let high = start; const ups = steps.filter((c) => c.b > high && (high = c.b)), now = steps.at(-1)?.b ?? changes.findLast((c) => c.t >= C.b)?.a ?? +u.rankId;
+  const p = at("points"), changes = log.filter((c) => c.n === n), steps = rankSteps(log, n).filter((c) => C.inY(c));
+  const now = changes.findLast((c) => c.t >= C.b)?.a ?? +u.rankId, { base, ups } = yearClimb(steps, now, (id) => ranks.find((r) => r.id === id)?.name || "");
   if (p || ups.length || full) {
     const top = ups.at(-1), tier = Math.max(0, ...C.diary.filter((x) => is(x.n)).map((x) => TIERS.findIndex((t) => new RegExp(`^${t} diary completion`, "i").test(x.note)) + 1 || +/^diary tier (\d)/i.exec(x.note)?.[1] || 0)), name = (id) => esc(cap(ranks.find((r) => r.id === id)?.name || "")), last = Math.max(...ranks.map((r) => r.id));
     const lone = full && USERS.filter((x) => diaryDone(C, times, x.displayName)).length === 1, first = top?.b === last && log.findLast((c) => c.b === last)?.n === n;
     const say = [
       top?.b === last && `<p class="wr-g">${rankIcon(top.to)}<span><b>${name(last)}. The top of the mountain.</b> ${first ? "The first one ever up here, and" : "The air is thin up here, and"} there is nothing left to climb.</span></p>`,
       full && `<p class="wr-g">${tierIcon(5)}<span><b>Diary completionist.</b> Every time in the diary beaten, ${full} of ${full} points.${lone ? " The only one in the clan. Please go outside." : ""}</span></p>`,
-      top && top.b !== last && `<p>From ${name(start) || esc(cap(steps[0].was))} to ${name(top.b)}${ups.length > 1 ? `, ${ups.length} ranks up` : ""}${ups.length > 3 ? ". Skipped every tea break" : ""}</p>`,
+      top && top.b !== last && `<p>From ${esc(cap(base.to))} ${base.back ? "back up " : ""}to ${name(top.b)}${ups.length > 1 ? `, ${ups.length} ranks up` : ""}${ups.length > 3 ? ". Skipped every tea break" : ""}</p>`,
+      top && now < top.b && name(now) && `<p>${C.over ? "Ended the year" : "Now"} at ${name(now)}${steps.some((c) => c.t > top.t && c.b < c.a && Math.abs(c.t - RANKS_NEW) < 864e5) ? ", because of the new ranks of 1 May" : ""}</p>`,
       !top && (now === last ? `<p>Still on top of the mountain, enjoying the view</p>` : now > 0 && name(now) && `<p>No climb this year, just a very long picnic at ${name(now)}</p>`),
       !full && tier > 0 && `<p>Claimed the ${TIERS[tier - 1]} diary tier</p>`,
     ];
-    slide("points", `<h2>Clan points</h2>${p ? big(num(p.v), `points, ${num(+u.points || 0)} in total`) + placeText(p) : ""}${say.filter(Boolean).join("")}`, ranks.length && now > 0 ? { side: climb(ranks, n, start ?? now, ups, now) } : {});
+    slide("points", `<h2>Clan points</h2>${p ? big(num(p.v), `points, ${num(+u.points || 0)} in total`) + placeText(p) : ""}${say.filter(Boolean).join("")}`, ranks.length && now > 0 ? { side: climb(ranks, n, base, ups, now) } : {});
   }
   const q = at("pbs");
   if (q) {
