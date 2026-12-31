@@ -81,7 +81,7 @@ html.nl {
   .nl button.sn-tile.aspect-square > div { padding: 4px; } .nl button.sn-tile.aspect-square span { font-size: 10px; line-height: 1.1; } .nl button.sn-tile.aspect-square span:nth-child(2) { display: none; }
   .nl .sn-card:has(> .grid > button.sn-tile) { padding: 0.6rem; } .nl .grid:has(> button.sn-tile) { gap: 4px; }
   /* Levels: three tiles next to each other */
-  .nl .grid:has(> .sn-tile, > .border-dashed)[style*='grid-template-columns']:not([style*='aspect-ratio']) { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+  .nl .grid:has(> .sn-tile, > .border-dashed)[style*='grid-template-columns']:not([style*='aspect-ratio'], .sn-secret-row) { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
   .nl .sn-select { max-width: 200px; } .nl-tabs a { padding: 0.75rem 0.8rem; }
 }
 .nl .sn-pick { border-radius: 0; }

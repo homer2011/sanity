@@ -96,7 +96,7 @@ function BoardGrid({ tiles, onTileClick }) {
   )
 }
 
-// Levels board: revealed levels with their tiles, hidden ones as placeholders.
+// Levels board: revealed levels with their tiles, hidden ones as question marks.
 function LevelsBoard({ tiles, settings, state, teams, onTileClick }) {
   const rows = levelRows(tiles, settings)
   return (
@@ -105,7 +105,7 @@ function LevelsBoard({ tiles, settings, state, teams, onTileClick }) {
       style={{ maxWidth: Math.min(900, settings.cols * 140) }}
     >
       {rows.map((row, level) => {
-        if (level >= state.revealed) return <HiddenLevel key={level} level={level} />
+        if (level >= state.revealed) return <HiddenLevel key={level} level={level} row={row} />
         const finishers = teams.filter((t) => (state.teams[t.id]?.completed ?? 0) > level)
         return (
           <div key={level}>

@@ -15,6 +15,7 @@ import {
 import { Loading, ErrorBox } from '../components/Status.jsx'
 import { CardHead, Icon } from '../components/Icons.jsx'
 import TileModal from '../components/TileModal.jsx'
+import { SecretTiles } from '../components/Levels.jsx'
 import {
   buildItemPointsMap,
   computeDropTiles,
@@ -166,21 +167,13 @@ function TileHoverCard({ tip }) {
   )
 }
 
-// A team's Levels board in miniature: hidden levels are thin bars.
+// A team's Levels board in miniature: hidden levels are question marks.
 function LevelsMiniBoard({ board, settings, state, teamId, progress, showTip, openTile }) {
   return (
     <div className="space-y-1 mt-1">
       {levelRows(board, settings).map((row, level) => {
         const status = levelStatus(state, teamId, level)
-        if (status === 'hidden') {
-          return (
-            <div
-              key={level}
-              className="h-1.5 rounded-sm bg-slate-400/10"
-              title={`Level ${level + 1}: not revealed yet`}
-            />
-          )
-        }
+        if (status === 'hidden') return <SecretTiles key={level} row={row} level={level} mini />
         return (
           <div
             key={level}
