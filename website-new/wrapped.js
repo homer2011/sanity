@@ -31,7 +31,7 @@ function wrapCarries(diary, P) {
   for (const x of diary) if (pointKind(x) === "carry") { const i = +/\bpb #(\d+)/i.exec(x.note)?.[1] || 0, r = o[i || x.t + x.note] ??= { p: pb.get(i), by: {} }, w = nameOf(x.n); r.by[w] = (r.by[w] || 0) + x.p; }
   return Object.values(o).map((r) => ({ ...r, who: [...new Set((r.p?.who || []).map(nameOf))].filter((w) => !r.by[w]) }));
 }
-// What everybody did in a year: { list: { ehb, log, messages, ... }, each { name: number } }. Null when a source gives no answer
+// What everybody did in a year: { list: { ehb, messages, voice, ... }, each { name: number } }. Null when a source gives no answer
 const WRAPS = {};
 function wrapClan(y) {
   const old = WRAPS[y]; if (old && Date.now() - old.t < 6e5) return old.p;
@@ -39,23 +39,20 @@ function wrapClan(y) {
     const [S] = await Promise.all([wrapSaved(y), users()]), A = S?.accounts || {};
     const a = Date.UTC(y, 0, 1), b = Date.UTC(y + 1, 0, 1), last = Date.now() >= b ? 11 : new Date().getUTCMonth(), inY = (x) => x.t >= a && x.t < b;
     const group = (metric) => wom(`/groups/${GROUP}/gained?metric=${metric}&${yearRange(y)}&limit=50`).catch(() => null);
-    const [act, ehb, log, D, P, pt, evs] = await Promise.all([
-      ...S ? [null, null, null, S.drops.map(([Id, submitter, member_names, notes, value, status_name, t]) => ({ ...smallDrop({ Id, submitter, member_names, notes, value, status_name }), t: t * 1000 })),
+    const [act, ehb, D, P, pt, evs] = await Promise.all([
+      ...S ? [null, null, S.drops.map(([Id, submitter, member_names, notes, value, status_name, t]) => ({ ...smallDrop({ Id, submitter, member_names, notes, value, status_name }), t: t * 1000 })),
         S.pbs.map(([id, b, n, time, who, t, st]) => ({ id, b, n: +n || 1, s: secs(time), who: list(who), img: "", t: t == null ? NaN : t * 1000, ok: st === 2 })), []] : [Promise.all(Array.from({ length: last + 1 }, (_, i) => api(`/monthactivity?month=${y}-${String(i + 1).padStart(2, "0")}`, i < last ? 720 : 10))).catch(() => null),
-      group("ehb"), group("collections_logged"), wrapLog(drops, "drops", "/drops", smallDrop, 8000, a), pbs(), wrapLog(points, "points", "/points", smallPoint, 15000, a)],
+      group("ehb"), wrapLog(drops, "drops", "/drops", smallDrop, 8000, a), pbs(), wrapLog(points, "points", "/points", smallPoint, 15000, a)],
       eventList().then((l) => Promise.all(l.filter((e) => e.start >= a && e.start < b && e.end < Date.now()).map((e) => eventData(e.id).catch(() => null)))).catch(() => []),
     ]);
     const L = {}, add = (k, n, v) => { const u = userOf(n); if (u && v > 0) { const o = L[k] ??= {}; o[u.displayName] = (o[u.displayName] || 0) + v; } }, per = { messages: {}, voice: {} };
     for (const r of new Map((ehb || []).map((r) => [r.player.id, r])).values()) add("ehb", r.player.displayName, r.data.gained);
-    // Without a number at the start of the year, everything in the log would count as new
-    for (const r of new Map((log || []).map((r) => [r.player.id, r])).values()) if (r.data.start >= 0) add("log", r.player.displayName, r.data.gained);
     (act || []).forEach((m, i) => { for (const x of m.members) for (const [k, v] of [["messages", x.messages], ["voice", x.voiceHours]]) { add(k, x.displayName, v); (per[k][x.displayName] ??= Array(12).fill(0))[i] = v; } });
     if (S) {
       const W = {}; for (const n in NAMES) W[womKey(n)] ??= NAMES[n].displayName;
       // All accounts of a member, or what they have in the WiseOldMan group when that is more: those lists are newer
       const group = {}; for (const n in S.ehb) group[W[n]] = (group[W[n]] || 0) + S.ehb[n];
       for (const u of USERS) add("ehb", u.displayName, Math.max(sum(u.rsns, (n) => A[womKey(n)]?.h || 0), group[u.displayName] || 0));
-      for (const n in S.log) add("log", W[n], S.log[n]);
       for (const n in S.points) add("points", n, S.points[n]);
       for (const k in per) for (const n in S[k]) { per[k][n] = S[k][n]; add(k, n, sum(S[k][n], (v) => v)); }
     }
@@ -88,7 +85,6 @@ const WRAP_TYPES = {
   clan: ["drops with the clan", "The Team Player", "Friends With Benefits", "The Split Enjoyer", "The Party Animal", "Never Raids Alone"],
   pbs: ["new PBs", "The Speedrunner", "Premature Finisher", "The Tick Goblin", "In and Out in Two Minutes", "The Speed Demon"],
   carries: ["diary carries", "The Taxi Driver", "Back Pain", "The Forklift", "The Babysitter", "The Pack Mule"],
-  log: ["new collection log slots", "Slot Addict", "The Hoarder", "Green Log Degenerate", "The Bin Raider", "The Collector"],
   events: ["tile points in the bingos", "The Tile Goblin", "Bingo Nan", "The Event Hunter", "Sweats for a Badge", "Sleeps After the Bingo"],
 };
 // The subjects the server counts in the messages (CHAT_WORDS in flaskApp.py), and what to say about whoever can't stop
@@ -188,7 +184,7 @@ const wrapMonths = async (u, C) => {
 };
 
 /* ---------- Two members ---------- */
-const VERSUS = { ehb: "hours bossed", points: "clan points", loot: "in drops", drops: "drops", pbs: "new PBs", carries: "diary carries", log: "new log slots", messages: "messages", voice: "hours in voice" };
+const VERSUS = { ehb: "hours bossed", points: "clan points", loot: "in drops", drops: "drops", pbs: "new PBs", carries: "diary carries", messages: "messages", voice: "hours in voice" };
 const vsNum = (k, v = 0) => k === "loot" && v ? gp(v * 1e6) : num(v);
 // Who is better in what: [list, number of a, number of b]
 const versus = (C, a, b) => Object.keys(VERSUS).map((k) => [k, C.L[k]?.[a] || 0, C.L[k]?.[b] || 0]).filter(([, x, y]) => x >= .5 || y >= .5);
@@ -356,15 +352,13 @@ async function wrapSlides(u, C, other) {
   }
   const [mute, screen, inVc] = C.mic[n] || [0, 0, 0], quiet = mute >= 10 && mute / inVc >= .2;
   const v = at("voice"); if (v && v.v >= 1) slide("voice", `<h2>In voice</h2>${big(num(v.v), v.v >= 48 ? `hours, or ${dec(v.v / 24)} days in a row` : "hours")}${placeText(v)}${quiet ? `<p>Muted for ${num(mute)} hours, ${num(mute / inVc * 100)}% of the time${mute / inVc > .6 ? ". Great listener" : ""}</p>` : ""}${screen >= 10 ? `<p>${num(screen)} hours of screen sharing${screen >= 200 ? ". Basically a TV channel" : ""}</p>` : ""}`, { side: monthBars(C.per.voice[n], "hours") });
-  const g = at("log"); const slots = got.filter((r) => r.clog && r.icon && C.inY(r)).slice(0, 12);
-  if (g) slide("log", `<h2>Collection log</h2>${big(num(g.v), g.v === 1 ? "new slot" : "new slots")}${placeText(g)}`, { side: slots.length && `<ul class="wr-i">${slots.map((r) => `<li data-tip="${esc(r.item)}">${ico(r.icon, r.item)}</li>`).join("")}</ul>` });
   const T = [...D, ...runs].map((x) => new Date(x.t));
   if (T.length > 4) {
     const H = Array(24).fill(0), W = Array(7).fill(0); for (const t of T) { H[t.getHours()]++; W[t.getDay()]++; }
     const i = best(H), hh = (x) => String(x % 24).padStart(2, "0") + ":00";
     slide("time", `<h2>Best time to play</h2><p class="wr-n"><b>${hh(i)}</b><span>to ${hh(i + 1)}</span></p><p>${H[i]} drops and PBs in this hour</p><p>Best day of the week: ${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][best(W)]}</p>`, { side: columns(H, H.map((_, x) => String(x)), `Drops and PBs per hour of the day: ${H.map((x, j) => `${hh(j)} ${x}`).join(", ")}`, 3) + '<p class="mu">When drops and PBs were submitted, in your own time zone</p>' });
   }
-  const facts = [h && [num(h.v), "hours bossed"], loot(at("loot")), d && [num(d.v), d.v === 1 ? "drop" : "drops"], q && [num(q.v), q.v === 1 ? "new PB" : "new PBs"], y?.v > 4 && [num(y.v), "diary carries"], m && [num(m.v), "messages"], v && v.v >= 1 && [num(v.v), "hours in voice"], g && [num(g.v), "new log slots"], p && [num(p.v), "clan points"]].filter(Boolean).slice(0, 6);
+  const facts = [h && [num(h.v), "hours bossed"], loot(at("loot")), d && [num(d.v), d.v === 1 ? "drop" : "drops"], q && [num(q.v), q.v === 1 ? "new PB" : "new PBs"], y?.v > 4 && [num(y.v), "diary carries"], m && [num(m.v), "messages"], v && v.v >= 1 && [num(v.v), "hours in voice"], p && [num(p.v), "clan points"]].filter(Boolean).slice(0, 6);
   slide("end", `<p class="lead">${esc(n)}, also known as</p><h2 class="huge wr-type">${type.t}</h2><p class="wr-t">${type.x}</p><div class="row"><button class="btn" data-copy>Copy link</button><button class="btn ghost" data-pic="copy" hidden>Copy picture</button><button class="btn ghost" data-pic="save">Save picture</button></div><p class="wr-ok" role="status"></p><p><a href="#wrapped">The year of the clan</a></p>`, { side: WRAP_CANVAS, card: { n, C, type, facts, u, name: n } });
   return S;
 }
@@ -477,9 +471,9 @@ function wrapHome(y) {
     const all = (k) => sum(Object.values(C.L[k] || {}), (v) => v), top = (k, t, f = num) => C.L[k] ? `<section class="panel"><h2>${t}</h2>${barList(Object.entries(C.L[k]).map(([name, v]) => ({ name, v })).sort((a, b) => b.v - a.v).slice(0, 5), f)}</section>` : "", fig = (t, v) => v ? `<div><dt>${t}</dt><dd>${v}</dd></div>` : "";
     const D = [...C.D].sort((a, b) => b.v - a.v)[0];
     const talks = C.chat ? talkMonths(C.chat).map((l, i) => l.length ? `<li><span>${MONTHS[i]}</span><b>${TALK[l[0].k][0]}</b><small>${num(l[0].v)} messages${l[1] ? `. Also: ${TALK[l[1].k][0]}` : ""}</small></li>` : "").filter(Boolean) : [];
-    el.innerHTML = `${C.over ? "" : `<p class="note">${y} is not over yet. These are the numbers until today.</p>`}<dl class="figs wide wr-g">${fig("Hours bossed", num(all("ehb"))) + fig("Drops", num(C.D.length)) + fig("Value of all drops", gp(sum(C.D, (d) => d.v) * 1e6)) + fig("Clan records broken", num(C.rec.length)) + fig("PBs submitted", num(C.py.length)) + fig("Diary carries", num(C.carry.length)) + fig("Messages in Discord", num(all("messages"))) + fig("Hours in voice", num(all("voice"))) + fig("New log slots", num(all("log")))}</dl>
+    el.innerHTML = `${C.over ? "" : `<p class="note">${y} is not over yet. These are the numbers until today.</p>`}<dl class="figs wide wr-g">${fig("Hours bossed", num(all("ehb"))) + fig("Drops", num(C.D.length)) + fig("Value of all drops", gp(sum(C.D, (d) => d.v) * 1e6)) + fig("Clan records broken", num(C.rec.length)) + fig("PBs submitted", num(C.py.length)) + fig("Diary carries", num(C.carry.length)) + fig("Messages in Discord", num(all("messages"))) + fig("Hours in voice", num(all("voice")))}</dl>
       ${D ? `<p class="wr-d">${ico(itemId(D.notes))}<span>Best drop of the year: <b>${esc(dropName(D))}</b>, ${gp(D.v * 1e6)}, by ${names(D.who)} on ${date(D.t)}</span></p>` : ""}
-      <div class="wr-tops">${top("ehb", "Hours bossed")}${top("loot", "Value of drops", (v) => gp(v * 1e6))}${top("clan", "Drops with the clan")}${top("pbs", "New PBs")}${top("carries", "Diary carries")}${top("messages", "Messages")}${top("voice", "Hours in voice")}${top("log", "New log slots")}${top("events", "Tile points", dec)}${Object.keys(PUZZLES).map((k) => top("p." + k, k === "rngdle" ? "RNGdle, best result" : `${PUZZLES[k]}, average`)).join("")}${top("h.swear", "The swear jar")}</div>
+      <div class="wr-tops">${top("ehb", "Hours bossed")}${top("loot", "Value of drops", (v) => gp(v * 1e6))}${top("clan", "Drops with the clan")}${top("pbs", "New PBs")}${top("carries", "Diary carries")}${top("messages", "Messages")}${top("voice", "Hours in voice")}${top("events", "Tile points", dec)}${Object.keys(PUZZLES).map((k) => top("p." + k, k === "rngdle" ? "RNGdle, best result" : `${PUZZLES[k]}, average`)).join("")}${top("h.swear", "The swear jar")}</div>
       ${talks.length ? `<h2>What the clan talked about</h2><ol class="wr-mo">${talks.join("")}</ol>` : ""}
       <p class="faint">Only members who are in the clan now are counted in the lists.</p>`;
   }, `Loading ${y}. The first time takes a few seconds`);
