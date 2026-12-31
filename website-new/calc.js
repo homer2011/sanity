@@ -10,12 +10,30 @@ const BOSS_NAMES = { kril_tsutsaroth: "K'ril Tsutsaroth", kreearra: "Kree'arra",
 const bossName = (m) => BOSS_NAMES[m] || m.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()).replace(/ Of /g, " of ").replace(/ The /g, " the ").replace(/ And /g, " and ");
 const itemKeys = Object.keys(ITEM_IDS), itemSeen = {};
 const itemId = (n) => itemSeen[n] ??= (() => {
+  const pet = onlyPet(n); if (pet) return PETS.get(pet);
   const k = normDrop(n), b = k.replace(/\s*\(.*\)$/, "");
   return ITEM_IDS[k] || ITEM_IDS[b] || ITEM_IDS[itemKeys.find((x) => (k.length > 3 && x.startsWith(k)) || (k.length > 7 && k.startsWith(x) && x.length > 6))] || 0;
 })() || null;
 // The board says things like "Levi or Vard", so try every part and the nicknames
 const NICK = { levi: "the_leviathan", vard: "vardorvis", whisp: "the_whisperer", duke: "duke_sucellus", slayer_bosses: "araxxor", dks: "dagannoth_rex", dag_kings: "dagannoth_rex", cox: "chambers_of_xeric", tob: "theatre_of_blood", toa: "tombs_of_amascut", cg: "the_corrupted_gauntlet", corrupted_gauntlet: "the_corrupted_gauntlet", inferno: "tzkal_zuk", colosseum: "sol_heredit", fortis_colosseum: "sol_heredit", nightmare: "nightmare", graardor: "general_graardor", bandos: "general_graardor", zammy: "kril_tsutsaroth", sara: "commander_zilyana", arma: "kreearra", kree_arra: "kreearra" };
 const tileBoss = (n) => { for (const p of [n, ...n.split(/ or |\/|\+|&|,/i)]) { const k = snake(p); for (const q of [k, NICK[k], "the_" + k]) if (q && BOSS_ART[q]) return q; } return null; };
+
+/* ---------- Pets ---------- */
+// Every pet in the order of the collection log, with the number of its picture. Add a new pet here when it comes to the game
+const PETS = new Map([["Abyssal orphan", 13262], ["Ikkle Hydra", 22746], ["Callisto cub", 13178], ["Hellpuppy", 13247], ["Pet chaos elemental", 11995], ["Pet Zilyana", 12651], ["Pet dark core", 12816], ["Pet Dagannoth Prime", 12644], ["Pet Dagannoth Supreme", 12643], ["Pet Dagannoth Rex", 12645], ["TzRek-Jad", 13225], ["Pet General Graardor", 12650], ["Baby Mole", 12646], ["Noon", 21748], ["Jal-Nib-Rek", 21291], ["Kalphite Princess", 12647], ["Prince Black Dragon", 12653], ["Pet Kraken", 12655], ["Pet Kree'arra", 12649], ["Pet K'ril Tsutsaroth", 12652], ["Scorpia's offspring", 13181], ["Skotos", 21273], ["Pet Smoke Devil", 12648], ["Venenatis spiderling", 13177], ["Vet'ion jr.", 13179], ["Vorki", 21992], ["Phoenix", 20693], ["Pet Snakeling", 12921], ["Olmlet", 20851], ["Lil' Zik", 22473], ["Bloodhound", 19730], ["Pet Penance Queen", 12703], ["Heron", 13320], ["Rock golem", 13321], ["Beaver", 13322], ["Baby chinchompa", 13324], ["Giant Squirrel", 20659], ["Tangleroot", 20661], ["Rocky", 20663], ["Rift guardian", 20665], ["Herbi", 21509], ["Chompy chick", 13071], ["Sraracha", 23495], ["Smolcano", 23760], ["Youngllef", 23757], ["Little Nightmare", 24491], ["Lil' Creator", 25348], ["Tiny tempor", 25602], ["Nexling", 26348], ["Abyssal protector", 26901], ["Tumeken's guardian", 27352], ["Muphin", 27590], ["Wisp", 28246], ["Baron", 28250], ["Butch", 28248], ["Lil'viathan", 28252], ["Scurry", 28801], ["Smol Heredit", 28960], ["Quetzin", 28962], ["Nid", 29836], ["Huberte", 30152], ["Moxi", 30154], ["Bran", 30622], ["Yami", 30888], ["Dom", 31130], ["Soup", 31283], ["Gull", 31285], ["Beef", 33124], ["Maggot marquess", 33642], ["Mr McGroot", 34040], ["Aggy", 34042], ["Orion", 34646]]);
+// Drops are typed by hand, so a pet can also have the name of its boss ("levi pet") or a typing mistake
+const PET_BOSS = { "Abyssal orphan": "sire, abyssal sire", "Ikkle Hydra": "hydra, alchemical hydra", "Callisto cub": "callisto, artio", Hellpuppy: "cerberus, cerb", "Pet Zilyana": "sara, saradomin", "Pet dark core": "corp, corporeal beast, corporeal critter", "Pet Dagannoth Prime": "prime", "Pet Dagannoth Supreme": "supreme", "Pet Dagannoth Rex": "rex", "TzRek-Jad": "jad", "Pet General Graardor": "bandos, graardor", "Baby Mole": "mole, giant mole", Noon: "grotesque guardians, gargoyle boss", "Jal-Nib-Rek": "zuk, inferno, nibbler", "Kalphite Princess": "kalphite, kalpite, kalphite queen, kq", "Prince Black Dragon": "kbd, king black dragon", "Pet Kree'arra": "arma, armadyl, kree", "Pet K'ril Tsutsaroth": "zammy, zamorak, kril", "Scorpia's offspring": "scorpia", Skotos: "skotizo", "Pet Smoke Devil": "thermy, thermonuclear smoke devil", "Venenatis spiderling": "venenatis, spindel", "Vet'ion jr.": "vetion, calvarion", Vorki: "vorkath", Phoenix: "wintertodt", "Pet Penance Queen": "penance", "Pet Snakeling": "zulrah", Olmlet: "olm, cox, chambers", "Lil' Zik": "zik, tob, verzik", "Rock golem": "mining, rock mining", Heron: "fishing", Beaver: "woodcutting, wc", "Giant Squirrel": "agility", Tangleroot: "farming", Rocky: "thieving", "Rift guardian": "runecrafting, runecraft, rc", Sraracha: "sarachnis", Smolcano: "zalcano", Youngllef: "gauntlet, cg, corrupted gauntlet", "Little Nightmare": "nightmare", "Tiny tempor": "tempoross", Nexling: "nex", "Abyssal protector": "gotr", "Tumeken's guardian": "toa, tumeken, warden", Muphin: "muspah, phantom muspah", Wisp: "whisperer, whisp", Baron: "duke, duke sucellus", Butch: "vard, vardorvis", "Lil'viathan": "levi, leviathan", Scurry: "scurrius", "Smol Heredit": "colo, colosseum, heredit, sol heredit", Nid: "araxxor, arax", Huberte: "huey, hueycoatl", Moxi: "amoxliatl", Bran: "fire and ice, royal titans", Yami: "yama", Dom: "doom, delve", Beef: "brutus", "Maggot marquess": "maggot", Orion: "tfa, archive" };
+const PET_TYPO = { "Lil' Zik": "zik, lilzik, zil zik", Huberte: "hubert", Hellpuppy: "hellpup", "Pet dark core": "corporeal critter", Beaver: "beava", Tangleroot: "zmangleroot", "Rift guardian": "zift zuardian, rift gaurdian", "Tumeken's guardian": "tumakens guardian, tumekins guardin", Sraracha: "sracha, saracha", "TzRek-Jad": "tsrek jad", "Tiny tempor": "tiny tempo3", "Lil'viathan": "lil viathon", "Callisto cub": "callist cub" };
+const petKeys = (o) => Object.entries(o).flatMap(([n, l]) => l.split(", ").map((k) => [k, n]));
+const PET_NAME = new Map([...petKeys(PET_TYPO), ...[...PETS.keys()].flatMap((n) => [[words(n), n], [words(n).replace(/^pet /, ""), n]])]), PET_NICK = new Map(petKeys(PET_BOSS));
+// The pet when the drop is only a pet. "Bran" is one, "Horn of Bran" is not. "beaver #12" and "dupe beaver" are beavers too
+const onlyPet = (notes) => { const w = words(notes), k = w.replace(/\b(pets?|dupe|new|alt|v?\d+)\b/g, " ").replace(/\s+/g, " ").trim(); return PET_NAME.get(k) || (/\bpets?\b/.test(w) && PET_NICK.get(k)) || null; };
+const petSeen = new Map();
+// The same, and also for a pet between other items: "Dragon Claws + Olmlet"
+const petOf = (notes) => { if (!petSeen.has(notes)) petSeen.set(notes, onlyPet(notes) || String(notes || "").split(/[+&,/]|\band\b/i).map(onlyPet).find(Boolean) || (/\bolmlet\b/i.test(notes) ? "Olmlet" : null)); return petSeen.get(notes); };
+const isPet = (notes) => !!petOf(notes) || /\bpets?\b/i.test(notes);
+// The pets in the clan's drop log: { name: drops, newest first }. A pet belongs to one member, so a drop with more names doesn't say whose it is
+const petDrops = (mine) => { const o = {}; for (const d of mine) { const p = d.who.length < 2 && petOf(d.notes); if (p) (o[p] ??= []).push(d); } return o; };
 
 /* ---------- PBs and the diary ---------- */
 // One fixed order and one spelling for every member
@@ -200,10 +218,14 @@ async function activityList() {
   if (!d && !p && !w) throw new Error("no activity");
   for (const x of d || []) {
     if (x.t < since || x.st !== "APPROVED" || /diary|\bpb\b/i.test(x.notes)) continue;
-    const pet = /pet/i.test(x.notes); if (!pet && x.v < 40) continue;
+    const pet = isPet(x.notes); if (!pet && x.v < 40) continue;
     L.push({ k: pet ? "pet" : "drop", t: x.t, who: x.who, what: x.notes.replace(/\s*\(.*\)$/, ""), v: x.v * 1e6, icon: itemId(x.notes), d: x });
   }
-  for (const x of f?.activities || []) { const t = Date.parse(x.createdAt.replace(" ", "T").replace(/(\.\d{3})\d*$/, "$1") + (/Z$/.test(x.createdAt) ? "" : "Z")); if (t > since) L.push({ k: "pet", t, who: [nameOf(x.account?.username)], what: x.enriched?.itemName, icon: x.data.itemId }); }
+  for (const x of f?.activities || []) { const t = Date.parse(x.createdAt.replace(" ", "T").replace(/(\.\d{3})\d*$/, "$1") + (/Z$/.test(x.createdAt) ? "" : "Z")); if (!(t > since)) continue;
+    // Submitted too, so it is in the list already
+    const w = nameOf(x.account?.username), n = x.enriched?.itemName; if (L.some((y) => y.k === "pet" && Math.abs(y.t - t) < 864e5 && y.who.includes(w) && petOf(y.what) === (petOf(n) || n))) continue;
+    L.push({ k: "pet", t, who: [w], what: n, icon: x.data.itemId });
+  }
   for (const x of p || []) if (x.ok && x.t > since) { const i = pbInfo(x.b); L.push({ k: "pb", t: x.t, who: x.who, what: i.n, time: pbTime(x.s), size: x.n, icon: bossIcon(i.m), url: x.img }); }
   const top = {};
   for (const x of w || []) {
@@ -350,6 +372,7 @@ let matcher = null;
 const loadMatcher = () => api("/clog/config", 60).then((c) => { const m = new Map(), raid = {}; for (const r of c.raids) for (const i of r.items) { m.set(words(i), i); raid[i] = r.key; } for (const a of c.aliases || []) if (!m.has(words(a.alias))) m.set(words(a.alias), a.item_name); matcher = { raid, l: [...m].sort((a, b) => b[0].length - a[0].length), seen: new Map(), raids: c.raids }; return matcher; });
 function raidItems(notes) {
   if (matcher.seen.has(notes)) return matcher.seen.get(notes);
+  const pet = onlyPet(notes); if (pet) { const s = new Set(matcher.raid[pet] ? [pet] : []); matcher.seen.set(notes, s); return s; }
   let t = ` ${words(notes)} `; const o = new Set();
   for (const [k, i] of matcher.l) { const q = ` ${k} `; if (t.includes(q)) { if (matcher.raid[i]) o.add(i); t = t.split(q).join(" | "); } }
   matcher.seen.set(notes, o); return o;
@@ -357,6 +380,7 @@ function raidItems(notes) {
 const counts = (d) => d.st === "APPROVED" || (d.st === "SUBMITTED" && Date.now() - d.t < 7 * 864e5);
 const memberDrops = (all, name) => { const k = normName(name); return all.filter((d) => counts(d) && (d.who.length ? d.who : [d.by]).some((w) => normName(w) === k)); };
 function dropsOfItem(mine, item) {
+  if (PETS.has(item)) return mine.filter((d) => petOf(d.notes) === item || (matcher && raidItems(d.notes).has(item)));
   const r = matcher && [...raidItems(item)][0]; if (r) return mine.filter((d) => raidItems(d.notes).has(r));
   const k = ` ${words(item.replace(/\(.*\)/, ""))} `; return mine.filter((d) => ` ${words(d.notes)} `.includes(k));
 }

@@ -492,11 +492,11 @@ async function dropRows(u, list) {
   for (const x of acts.flatMap((a) => a.d.activities).sort((p, q) => (q.type === "valuable_drop") - (p.type === "valuable_drop"))) {
     const t = t0(x), same = L.find((r) => r.icon === x.data.itemId && Math.abs(r.t - t) < 12e4);
     if (same) { same.clog ||= x.type === "new_item_obtained"; same.pet ||= x.type === "pet_obtained"; same.v ??= x.data.value; continue; }
-    const k = normDrop(x.enriched?.itemName), d = mine.filter((q) => { if (used.has(q.id) || Math.abs(q.t - t) > 864e5) return false; const n = normDrop(q.notes); return n === k || (n.length > 5 && (k.startsWith(n) || n.startsWith(k))) || n.endsWith(k); }).sort((a, b) => Math.abs(a.t - t) - Math.abs(b.t - t))[0];
+    const k = normDrop(x.enriched?.itemName), pet = petOf(x.enriched?.itemName), d = mine.filter((q) => { if (used.has(q.id) || Math.abs(q.t - t) > 864e5) return false; const n = normDrop(q.notes); return n === k || (pet && petOf(q.notes) === pet) || (n.length > 5 && (k.startsWith(n) || n.startsWith(k))) || n.endsWith(k); }).sort((a, b) => Math.abs(a.t - t) - Math.abs(b.t - t))[0];
     if (d) used.add(d.id);
-    L.push({ t, item: x.enriched?.itemName || "Unknown item", icon: x.data.itemId, v: x.data.value || null, clog: x.type === "new_item_obtained", pet: x.type === "pet_obtained", d });
+    L.push({ t, item: x.enriched?.itemName || "Unknown item", icon: x.data.itemId, v: x.data.value || null, clog: x.type === "new_item_obtained", pet: x.type === "pet_obtained" || !!pet, d });
   }
-  for (const d of mine) if (!used.has(d.id) && !/\bpb\b|diary/i.test(d.notes)) L.push({ t: d.t, item: d.notes, icon: itemId(d.notes), v: d.v * 1e6, pet: /\bpet\b/i.test(d.notes), d });
+  for (const d of mine) if (!used.has(d.id) && !/\bpb\b|diary/i.test(d.notes)) L.push({ t: d.t, item: d.notes, icon: itemId(d.notes), v: d.v * 1e6, pet: isPet(d.notes), d });
   return L.sort((a, b) => b.t - a.t);
 }
 const tags = (r) => (r.pet ? '<em class="tag pet">Pet</em>' : "") + (r.clog ? '<em class="tag">New in log</em>' : "");
@@ -616,16 +616,25 @@ function pAchievements(el, u) {
   el.innerHTML = '<div class="sec-h"><h2>Combat achievements</h2><span class="mu"></span></div><div></div>';
   fill(el.lastChild, accounts(u), (l, x) => {
     const f = l.map((a) => a.d.full).filter((a) => a.combatAchievements?.length).sort((a, b) => b.combatAchievementPoints - a.combatAchievementPoints)[0];
-    if (!f) { x.innerHTML = `<p class="note">Combat achievements and pets come from RuneProfile, and ${esc(u.displayName)} is not on it yet.</p>${u.rsns.length ? rpInvite(u.rsns, "How to show them here") : ""}`; return; }
+    if (!f) { x.innerHTML = `<p class="note">Combat achievements come from RuneProfile, and ${esc(u.displayName)} is not on it yet.</p>${u.rsns.length ? rpInvite(u.rsns, "How to show them here") : ""}`; return; }
     $(".mu", el).textContent = `${f.combatAchievementTierReached || "No tier"}, ${num(f.combatAchievementPoints)} points`;
     x.innerHTML = `<ul class="ca">${f.combatAchievements.map((t) => `<li class="${t.completed >= t.total ? "ok" : ""}">${CA_ICON(t.name)}<span>${esc(t.name)}</span><b>${t.completed}<small> of ${t.total}</small></b><div class="track thin"><i style="width:${t.completed / t.total * 100}%"></i></div></li>`).join("")}</ul>`;
   });
 }
+// Pets of the main and the alts together: from the collection log on RuneProfile, and from the clan's drop log
 function pPets(el, u) {
-  fill(el, logsOf(u), (l) => {
-    const p = l[0].log.tabs.flatMap((t) => t.pages.map((q) => ({ ...q, tab: t.name }))).find((q) => q.name === "All Pets"); if (!p) return el.remove();
-    el.innerHTML = `<div class="sec-h"><h2>Pets</h2><a href="${link(u.displayName)}/log/${enc(p.tab)}/${enc(p.name)}">${p.obtained} of ${p.total}</a></div><div class="slots pets">${p.items.map((i) => `<span class="slot ${i.quantity ? "" : "no"}" role="img" aria-label="${esc(i.name)}, ${i.quantity}" data-tip="${esc(i.name)}${i.quantity ? "" : ", missing"}"><img src="https://static.runelite.net/cache/item/icon/${+i.id}.png" alt="" loading="lazy">${i.quantity > 1 ? `<b>${num(i.quantity)}</b>` : ""}</span>`).join("")}</div>`;
-  }, "");
+  let logs, mine;
+  const draw = () => {
+    if (!el.isConnected || !logs || !(mine || logs.length)) return;
+    const M = petDrops(mine || []), have = {}, L = new Map(PETS);
+    for (const p of logs) for (const i of p.items) { L.set(i.name, i.id); have[i.name] = (have[i.name] || 0) + i.quantity; }
+    const P = [...L].map(([n, id]) => ({ n, id, log: have[n] || 0, q: Math.max(have[n] || 0, M[n]?.length || 0), d: M[n]?.[0] })), got = P.filter((p) => p.q).length, more = P.filter((p) => p.q && !p.log).length;
+    if (!logs.length && !got) return el.remove();
+    const tip = (p) => esc(p.n) + (!p.q ? ", missing" : p.log ? "" : `, submitted ${date(p.d.t)}`);
+    el.innerHTML = `<div class="sec-h"><h2>Pets</h2><a href="${link(u.displayName)}/${logs.length ? `log/${enc(logs[0].tab)}/${enc(logs[0].name)}` : "drops"}">${got} of ${P.length}</a></div><div class="slots pets">${P.map((p) => `<span class="slot ${p.q ? "" : "no"}" role="img" aria-label="${tip(p)}${p.q > 1 ? ", " + p.q : ""}" data-tip="${tip(p)}"><img src="https://static.runelite.net/cache/item/icon/${+p.id}.png" alt="" loading="lazy">${p.q > 1 ? `<b>${num(p.q)}</b>` : ""}</span>`).join("")}</div>${!more ? "" : `<p class="faint">${logs.length ? `${more === 1 ? "1 of these comes" : more + " of these come"} from submitted drops and ${more === 1 ? "is" : "are"} not in the RuneProfile log.` : "From submitted drops, because there is no RuneProfile log yet."}</p>`}`;
+  };
+  accounts(u).catch(() => []).then((l) => { logs = l.map((a) => a.d.full.collectionLog).filter((g) => g?.obtained > 0).sort((a, b) => b.obtained - a.obtained).flatMap((g) => g.tabs.flatMap((t) => t.pages.filter((p) => p.name === "All Pets").map((p) => ({ ...p, tab: t.name })))); draw(); });
+  mineOf(u).catch(() => []).then((l) => { mine = l; draw(); });
 }
 /* Everything a member did, newest first. What is ready shows at once, and the rest joins when it is there. */
 const LF = { all: ["All", () => 1], drop: ["Drops", (r) => r.k === "drop" && (r.d || r.v >= 1e6)], log: ["Log and pets", (r) => r.clog || r.pet], pb: ["PBs and diary", (r) => /^(pb|carry|diary)$/.test(r.k)], ev: ["Events and ranks", (r) => /^(event|bingo|rank)$/.test(r.k)] };
