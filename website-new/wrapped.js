@@ -32,6 +32,7 @@ function wrapCarries(diary, P, D) {
   const o = {}, old = {}, pb = new Map(P.map((p) => [p.id, p])), drops = new Set(), used = new Set();
   for (const x of diary) if (pointKind(x) === "carry") {
     const i = +/\bpb #(\d+)/i.exec(x.note)?.[1] || 0, w = nameOf(x.n);
+    if (i && !pb.has(i)) continue; // the PB is not there anymore, so it was a test or a mistake
     const r = i ? o[i] ??= { p: pb.get(i), by: {}, tiers: {} } : old[x.t + x.note] ??= { t: x.t, note: x.note, by: {}, tiers: {} };
     r.by[w] = (r.by[w] || 0) + x.p; (r.tiers[i ? x.note.split(" ")[0].toLowerCase() : "any"] ??= new Set()).add(w);
   }
