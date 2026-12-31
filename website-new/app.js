@@ -4,7 +4,7 @@ const main = $("#main"), tip = $("#tip");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const num = (n) => Math.round(n).toLocaleString("en-GB");
 const dec = (n) => r1(n).toLocaleString("en-GB", { minimumFractionDigits: 1 });
-const gp = (v) => v >= 1e9 ? (v / 1e9).toFixed(2).replace(/0$/, "") + "B" : v >= 1e7 ? Math.round(v / 1e6) + "M" : (v / 1e6).toFixed(1).replace(".0", "") + "M";
+const gp = (v) => v >= 1e9 ? (v / 1e9).toFixed(2).replace(/\.?0+$/, "") + "B" : v >= 1e7 ? Math.round(v / 1e6) + "M" : (v / 1e6).toFixed(1).replace(".0", "") + "M";
 const F = (o) => new Intl.DateTimeFormat("en-GB", o);
 const day = F({ day: "numeric", month: "short", year: "numeric" }), dayT = F({ day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }), wk = F({ weekday: "short", hour: "2-digit", minute: "2-digit" }), long = F({ weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }), month = F({ month: "long", timeZone: "UTC" }), monthY = F({ month: "long", year: "numeric", timeZone: "UTC" }), dayM = F({ day: "numeric", month: "short" }), monS = F({ month: "short" });
 const date = (t) => t && !isNaN(t) ? day.format(t) : "";
@@ -191,9 +191,12 @@ const avatars = () => api("/discordProfileUrl", 60).then((l) => { const m = Obje
 const PHOTO = `<section class="photo"><img src="${LIVE}/icons/homepage.png" alt="Sanity members together in the game" loading="lazy"></section>`;
 const PARADE = `<section class="parade" data-parade><div class="par-v"><a class="par-n" hidden></a></div>
   <div class="wrap par-t" hidden><div class="seg small par-p" role="group" aria-label="Background"></div><button class="par-s" hidden></button></div></section>`;
+// Wrapped, until the end of January. A browser that still has the old index.html doesn't load wrapped.js yet
+const hasWrapped = typeof wrapped === "function";
+const wrapBar = () => hasWrapped && Date.now() < Date.UTC(WRAP_YEAR + 1, 1, 1) ? `<section class="wr-bar"><div class="wrap"><div><h2>Sanity Wrapped ${WRAP_YEAR}</h2><p>Your year in the clan: bosses, drops, PBs, events and hours in voice.</p></div><a class="btn" href="#wrapped">Open Wrapped</a></div></section>` : "";
 function home() {
   const [y, m, d] = bestMonth(), mn = month.format(d), rank = gained("ehb", y, m);
-  main.innerHTML = `<h1 class="vh">Sanity</h1><div id="next"></div>
+  main.innerHTML = `<h1 class="vh">Sanity</h1><div id="next"></div>${wrapBar()}
   <div class="wrap duo"><div id="last"></div><div id="motm"></div></div>
   <section class="band"><div class="wrap cols"><section id="act"></section>
     <aside><div class="sec-h"><h2>Most EHB in ${mn}</h2><a href="#leaderboards/ehb">All</a></div><div id="ehb"></div></aside></div></section>
@@ -444,7 +447,7 @@ function player(n, tab = "overview", ...rest) {
       <div class="prof-t"><h1 class="huge fit">${esc(u.displayName)}</h1><p class="rk">${flag(u)}${rankIcon(u.rank_name).replace("rk-i", "rk-i big-i")}${esc(cap(u.rank_name))}<span>${num(+u.points || 0)} points</span></p>
         <div class="roles" id="roles"></div><div id="goal"></div>
         <dl class="kv"><div><dt>Account${u.rsns.length > 1 ? "s" : ""}</dt><dd>${u.rsns.map((n) => `<span class="nw" data-rsn="${esc(n)}">${esc(n)}</span>`).join(", ") || "Unknown"}</dd></div><div><dt>Joined</dt><dd>${date(Date.parse(u.joinDate))}</dd></div><div><dt>Total level</dt><dd id="lvl">-</dd></div><div><dt>Combat achievements</dt><dd id="ca">-</dd></div><div><dt>Clan diary</dt><dd>${diaryLine(u)}</dd></div></dl>
-        <div class="row" id="ext"></div></div>
+        <div class="row">${hasWrapped ? `<a class="btn" href="${wrapLink(u.displayName)}">Wrapped ${WRAP_YEAR}</a>` : ""}<span class="row" id="ext"></span></div></div>
       <div class="model" ${u.rsns.length ? `data-model="${esc(u.rsns.join("|"))}"` : ""}><p class="model-note">Loading character</p><button class="model-pause" hidden></button></div>
     </div>
   </section>
@@ -483,8 +486,8 @@ function player(n, tab = "overview", ...rest) {
 const rpInvite = (rsns, text = "No character yet", id = "rp-how") => `<span class="rp-more"><button aria-describedby="${id}">${text} <i aria-hidden="true">?</i></button><span class="rp-box" id="${id}" role="tooltip"><b>Are you ${esc(nameOf(rsns[0]))}?</b> Show your character, collection log and drops here:<span>1. Install <b>RuneProfile</b> from the Plugin Hub in RuneLite and log in with ${esc(rsns.length > 1 ? rsns.slice(0, -1).join(", ") + " or " + rsns.at(-1) : rsns[0])}.</span><span>2. Open your collection log and click the RuneProfile button in it.</span><span>3. Open the RuneProfile panel and click Update Player Model.</span><a href="https://www.runeprofile.com/info/guide" target="_blank" rel="noopener">RuneProfile guide</a></span></span>`;
 // What RuneProfile saw, joined with the clan's own drops
 const rpTime = (s) => Date.parse(s.replace(" ", "T").replace(/(\.\d{3})\d*/, "$1") + (/(Z|[+-]\d\d:?\d\d)$/.test(s) ? "" : "Z"));
-async function dropRows(u) {
-  const [acts, mine] = await Promise.all([accounts(u).catch(() => []), mineOf(u)]);
+async function dropRows(u, list) {
+  const [acts, mine] = await Promise.all([accounts(u).catch(() => []), list || mineOf(u)]);
   const L = [], used = new Set(), t0 = (x) => rpTime(x.createdAt);
   for (const x of acts.flatMap((a) => a.d.activities).sort((p, q) => (q.type === "valuable_drop") - (p.type === "valuable_drop"))) {
     const t = t0(x), same = L.find((r) => r.icon === x.data.itemId && Math.abs(r.t - t) < 12e4);
@@ -1043,7 +1046,7 @@ const sameTab = () => { const h = location.hash.split("/"); return h[0] === "#pl
 find.oninput = find.onfocus = () => { const q = find.value.toLowerCase().trim(), s = (u) => [u.displayName, ...u.rsns].map((n) => n.toLowerCase()), h = USERS.filter((u) => s(u).some((n) => n.includes(q))).sort((a, b) => s(b).some((n) => n.startsWith(q)) - s(a).some((n) => n.startsWith(q)) || b.points - a.points).slice(0, 8); flist.hidden = !q; flist.innerHTML = h.map((u) => `<a href="${link(u.displayName)}${esc(sameTab())}">${esc(u.displayName)}<span>${esc(cap(u.rank_name))}</span></a>`).join("") || "<p>Nobody found.</p>"; };
 find.onkeydown = (e) => { if (e.key === "Enter") { const a = $("a", flist); if (a) { location.hash = a.getAttribute("href"); find.blur(); } } };
 
-const PAGES = { home, events: eventsPage, event: eventPage, members: membersPage, player, diary: diaryPage, leaderboards, clan };
+const PAGES = { home, events: eventsPage, event: eventPage, members: membersPage, player, diary: diaryPage, leaderboards, clan, ...(hasWrapped && { wrapped }) };
 const TITLES = { events: "Events", event: "Event", members: "Members", diary: "Diary", leaderboards: "Leaderboards", clan: "Clan" };
 const showTab = () => { const t = $(".tabs"), c = t && $("[aria-current]", t); if (c) t.scrollLeft = c.offsetLeft - t.offsetLeft - 24; };
 // Addresses of the old site. They are in Discord posts, the bot and people's bookmarks.

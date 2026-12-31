@@ -14,16 +14,19 @@ What it does
   After that the browser keeps them and only asks for the newest ones.
 
 What is not in it yet
-  Voice hours, Wrapped, automatic approval, the bingo Builder (stays on the bingo site),
+  Room times and gear, automatic approval, the bingo Builder (stays on the bingo site),
   and drawing a Levels board (the event page links to the bingo site).
 
 Files
-  index.html   header, footer and the 3D character
+  index.html   header, footer and the 3D character. After a change in any other file: raise the number after ?v= here,
+               then browsers get all new files at once
   style.css    colours are at the top
   data.js      gets and keeps the data
   calc.js      PB format, ranks, activity, events, matching drops to log items
   scene.js     the landscapes
   parade.js    the walking characters on the front page, and their backgrounds
+  wrapped.js   Wrapped, the year in slides (#wrapped). For a new year: change WRAP_YEAR at the top,
+               the menu item in index.html, and the month the front page shows it (wrapBar in app.js)
   app.js       all pages. EVENT_BOSS near the top picks the boss picture per event
   items.js     item icons and boss pictures
   archive/     finished events, already worked out
