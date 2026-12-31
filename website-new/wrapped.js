@@ -25,11 +25,41 @@ const womKey = (n) => normName(n).replace(/-/g, " ");
 // The answer of the clan's own server, or null
 const wrapSaved = (y) => api(`/wrapped/${y}`, 10).catch(() => null);
 // Diary carries. Everybody who carried gets points for the run, and an elite and a master time in one run are two rows of points.
-// Since July 2026 the note has the number of the PB. Whoever is in that PB without points is the one who was carried
-function wrapCarries(diary, P) {
-  const o = {}, pb = new Map(P.map((p) => [p.id, p]));
-  for (const x of diary) if (pointKind(x) === "carry") { const i = +/\bpb #(\d+)/i.exec(x.note)?.[1] || 0, r = o[i || x.t + x.note] ??= { p: pb.get(i), by: {} }, w = nameOf(x.n); r.by[w] = (r.by[w] || 0) + x.p; }
-  return Object.values(o).map((r) => ({ ...r, who: [...new Set((r.p?.who || []).map(nameOf))].filter((w) => !r.by[w]) }));
+// Whoever is in that PB without points for a tier was carried to it. So in one run somebody can carry at elite and be carried at master.
+// Since July 2026 the note has the number of the PB. Before that people posted a drop for it themselves, see carryPbs
+// { p: PB, by: { carrier: points }, to: { carrier: [who they carried] }, who: [everybody who was carried] }
+function wrapCarries(diary, P, D) {
+  const o = {}, old = {}, pb = new Map(P.map((p) => [p.id, p])), drops = new Set(), used = new Set();
+  for (const x of diary) if (pointKind(x) === "carry") {
+    const i = +/\bpb #(\d+)/i.exec(x.note)?.[1] || 0, w = nameOf(x.n);
+    if (i && !pb.has(i)) continue; // the PB is not there anymore, so it was a test or a mistake
+    const r = i ? o[i] ??= { p: pb.get(i), by: {}, tiers: {} } : old[x.t + x.note] ??= { t: x.t, note: x.note, by: {}, tiers: {} };
+    r.by[w] = (r.by[w] || 0) + x.p; (r.tiers[i ? x.note.split(" ")[0].toLowerCase() : "any"] ??= new Set()).add(w);
+  }
+  // The ones with the fewest possible PBs choose first
+  const L = Object.values(old).sort((a, b) => a.t - b.t).map((r) => ({ r, pbs: carryPbs(r, P, D, drops) })).sort((a, b) => a.pbs.length - b.pbs.length);
+  for (const { r, pbs } of L) {
+    const p = pbs.find((x) => !used.has(x)), same = p && o[p.id];
+    if (p) used.add(p);
+    if (same) { for (const w in r.by) if (same.by[w]) same.by[w] += r.by[w]; } // posted by hand, and the bot gave points too: one run
+    else o[p ? p.id : r.t + r.note] = { ...r, p };
+  }
+  return Object.values(o).map(({ p, by, tiers }) => {
+    const team = [...new Set((p?.who || []).map(nameOf))], to = {};
+    for (const s of Object.values(tiers)) for (const w of s) to[w] = [...new Set([...to[w] || [], ...team.filter((n) => !s.has(n))])];
+    return { p, by, to, who: [...new Set(Object.values(to).flat())] };
+  });
+}
+// The PBs that a carry without a number can be for, the best one first. The drop has the carriers and is posted after the PB, which has the whole team.
+// A carrier gets 25 points for each elite and 50 for each master time, so the points say how many were carried
+function carryPbs(r, P, D, drops) {
+  const by = Object.keys(r.by), [, name, v] = /^(.*?),\s*(\d+)\s*,\s*\d+$/.exec(r.note) || [], team = (x) => new Set(x.who.map(nameOf)), all = (x) => by.every((w) => team(x).has(w));
+  const d = name && D.filter((x) => !drops.has(x) && x.st === "APPROVED" && x.v === +v && x.t <= r.t && normDrop(x.notes) === normDrop(name) && team(x).size === by.length && all(x)).sort((a, b) => b.t - a.t)[0];
+  if (!d) return [];
+  drops.add(d);
+  return P.filter((p) => p.t < d.t + 9e5 && p.t > d.t - 36 * 36e5 && p.n > by.length && all(p))
+    .map((p) => { const n = p.n - by.length, ago = Math.abs(d.t - p.t); return { p, n, ago, now: ago < 9e5, fits: [25, 50, 75].includes(v / by.length / n) }; })
+    .filter((x) => x.fits || x.now).sort((a, b) => b.fits - a.fits || b.now - a.now || a.n - b.n || a.ago - b.ago).map((x) => x.p);
 }
 // What everybody did in a year: { list: { ehb, messages, voice, ... }, each { name: number } }. Null when a source gives no answer
 const WRAPS = {};
@@ -60,7 +90,7 @@ function wrapClan(y) {
     for (const d of dy) for (const w of new Set(d.who.map(nameOf))) { add("drops", w, 1); add("loot", w, d.v); if (d.who.filter((x) => userOf(x)).length > 1) add("clan", w, 1); }
     for (const u of USERS) { const r = pbRuns(P, u.displayName).filter((x) => x.pb && inY(x)); if (r.length) add("pbs", u.displayName, r.length); for (const x of r) fresh.add(x.id); }
     for (const x of pt.filter(inY)) add("points", x.n, x.p);
-    const diary = S ? (S.diary || []).map(([n, p, note, t]) => ({ n, p, note, t: t * 1000 })) : pt.filter((x) => inY(x) && x.p > 0 && /diary/i.test(x.note)), carry = wrapCarries(diary, P);
+    const diary = S ? (S.diary || []).map(([n, p, note, t]) => ({ n, p, note, t: t * 1000 })) : pt.filter((x) => inY(x) && x.p > 0 && /diary/i.test(x.note)), carry = wrapCarries(diary, P, D);
     for (const r of carry) for (const w in r.by) add("carries", w, 1);
     const chat = S?.chat || null; // what the messages are about. Only the clan's server knows that
     for (const n in chat?.people || {}) {
@@ -193,7 +223,7 @@ function duoOf(C, a, b) {
   const both = (x) => [a, b].every((n) => x.who.some((w) => nameOf(w) === n)), D = C.D.filter(both).sort((x, y) => y.v - x.v), runs = C.runs.filter(both), B = pbBoards(C.P);
   // Their best place in the hiscores with a time of this year
   const fast = Object.values(B).map((l) => { const i = l.findIndex(both); return { n: i + 1, of: l.length, p: l[i] }; }).filter((x) => x.p && C.inY(x.p)).sort((x, y) => x.n - y.n || y.of - x.of)[0];
-  const ride = (x, y) => C.carry.filter((r) => r.by[x] && r.who.includes(y)).length, team = (e, n) => e.players.find((p) => nameOf(p.name) === n)?.team;
+  const ride = (x, y) => C.carry.filter((r) => r.to[x]?.includes(y)).length, team = (e, n) => e.players.find((p) => nameOf(p.name) === n)?.team;
   const met = C.E.map((e) => ({ e, a: team(e, a), b: team(e, b) })).filter((x) => x.a && x.b);
   return { a, b, D, runs, n: D.length + runs.length, worth: sum(D, (d) => d.v), fast, rides: [[a, b, ride(a, b)], [b, a, ride(b, a)]].filter((r) => r[2]).sort((x, y) => y[2] - x[2]), carry: C.carry.filter((r) => r.by[a] && r.by[b]).length, same: met.filter((x) => x.a === x.b).map((x) => x.e), other: met.filter((x) => x.a !== x.b).map((x) => x.e), vs: versus(C, a, b) };
 }
@@ -305,10 +335,10 @@ async function wrapSlides(u, C, other) {
   }
   const y = at("carries");
   if (y) {
-    const R = C.carry.filter((r) => r.by[n]), known = R.filter((r) => r.who.length), W = {}, B = {}; for (const r of known) { B[r.p.b] = (B[r.p.b] || 0) + 1; for (const w of r.who) W[w] = (W[w] || 0) + 1; }
+    const R = C.carry.filter((r) => r.by[n]), known = R.filter((r) => r.to[n]?.length), out = R.filter((r) => r.p && !r.to[n]?.length).length, W = {}, B = {}; for (const r of known) { B[r.p.b] = (B[r.p.b] || 0) + 1; for (const w of r.to[n]) W[w] = (W[w] || 0) + 1; }
     const most = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]), l = most(W);
     slide("carry", `<h2>Diary carries</h2>${big(num(y.v), y.v === 1 ? "carry" : "carries")}${placeText(y)}<p>${num(sum(R, (r) => r.by[n]))} clan points for a sore back</p>${known.length > 2 ? `<p>Usually at ${esc(pbInfo(most(B)[0][0]).n)}</p>` : ""}`,
-      { side: l.length ? `<p class="lead">Heaviest backpacks</p><ol class="wr-m">${l.slice(0, 5).map(([w, v]) => `<li>${ava(w)}<b>${who(w)}</b><span>${num(v)}</span></li>`).join("")}</ol>${known.length < R.length ? `<p class="mu">Who was carried is known for ${known.length} of the ${R.length} carries</p>` : ""}` : "" });
+      { side: l.length ? `<p class="lead">Heaviest backpacks</p><ol class="wr-m">${l.slice(0, 5).map(([w, v]) => `<li>${ava(w)}<b>${who(w)}</b><span>${num(v)}</span></li>`).join("")}</ol>${known.length < R.length ? `<p class="mu">Who was carried is known for ${known.length} of the ${R.length} carries${out ? `. ${out} ${out === 1 ? "was" : "were"} for somebody outside the clan` : ""}</p>` : ""}` : "" });
   }
   if (M.length) slide("team", `<h2>Partner in crime</h2><p class="wr-w fit">${who(M[0][0])}</p>${big(num(M[0][1]), M[0][1] === 1 ? "drop or PB together" : "drops and PBs together")}<p>${M.length === 1 ? "The only clan member" : `One of ${M.length} clan members`} on the same drop or PB</p>`, { side: `<ol class="wr-m">${M.slice(0, 5).map(([w, v]) => `<li>${ava(w)}<b>${who(w)}</b><span>${num(v)}</span></li>`).join("")}</ol>` });
   const mate = other || (M[0] && userOf(M[0][0]));
