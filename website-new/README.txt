@@ -42,5 +42,5 @@ Files
 
 The bingo site
   It shows this site's menu and look to everybody.
-  To go back to its old look: bingo-rebuild/old idk/src/lib/site.js, set FOR_EVERYONE to false, and build.
-  The menu is in two places: index.html and bingo-rebuild/old idk/src/components/NewLayout.jsx.
+  To go back to its old look: bingo-rebuild/source/src/lib/site.js, set FOR_EVERYONE to false, and build.
+  The menu is in two places: index.html and bingo-rebuild/source/src/components/NewLayout.jsx.

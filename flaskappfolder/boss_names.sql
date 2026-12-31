@@ -4,7 +4,7 @@
 -- names of the pictures and the tiles are changed together.
 --
 -- Points, items, drops and EHB rates are not touched.
--- The same names are in bingo-rebuild/old idk/src/lib/bossNames.js.
+-- The same names are in bingo-rebuild/source/src/lib/bossNames.js.
 -- ============================================================================
 
 USE `sanitybingo`;
