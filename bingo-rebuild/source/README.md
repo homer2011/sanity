@@ -35,3 +35,4 @@ npm run build
 ```
 
 Output goes to `dist/` with `base: /bingo/`, matching `sanityosrs.com/bingo/`.
+Then copy it to `bingo-rebuild/dist`: that folder is in git, and it is the one that gets uploaded.

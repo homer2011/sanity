@@ -9,7 +9,7 @@ Everybody in the clan is welcome to help. You don't need access to the server or
 | Part | How hard to set up | What you need |
 |---|---|---|
 | Main website, `website-new` | Nothing to set up | A browser |
-| Bingo site, `bingo-rebuild/old idk` | Easy | Node.js 18 or newer |
+| Bingo site, `bingo-rebuild/source` | Easy | Node.js 18 or newer |
 | API, `flaskappfolder` | Medium | Python 3.8 and MySQL |
 | Discord bot, `Discord bot` | Medium | The same, and your own Discord bot and test server |
 | RuneLite plugin | See [its own repository](https://github.com/homer2011/sanity-submissions) | Java 11 |
@@ -24,7 +24,7 @@ The browser looks for `archive/event-5.js` and `event-6.js`, which are not in th
 ## Bingo site
 
 ```sh
-cd "bingo-rebuild/old idk"
+cd "bingo-rebuild/source"
 npm install
 npm run dev
 ```

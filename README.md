@@ -6,7 +6,7 @@ Code of the Sanity OSRS clan: the Discord bot, the website and API, the bingo si
 |---|---|
 | `Discord bot` | The Discord bot (Python) |
 | `flaskappfolder` | The API (`flaskApp.py`), the admin page and the old main website (`index.html`) |
-| `bingo-rebuild/old idk` | Source of the bingo site (React, Vite) |
+| `bingo-rebuild/source` | Source of the bingo site (React, Vite) |
 | `bingo-rebuild/dist` | Built bingo site, ready to upload |
 | `website-new` | The main website (HTML, CSS, JavaScript). Its `archive` folder with finished events is not in this repository |
 | `cloudflare` | The Worker that shows the PB pictures from Cloudflare R2, and the SQL that changed the old links |
