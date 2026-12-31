@@ -420,10 +420,11 @@ const womOf = (u) => perRsn(u, (n) => wom("/players/" + enc(n)));
 // The type of an account. RuneProfile has it from the game itself. WiseOldMan has it from the hiscores, for those who are not on RuneProfile
 const typeOf = (n) => rpAccount(n).catch(() => null).then((d) => d?.full.accountType?.name || missing(wom("/players/" + enc(n))).then((p) => p?.type));
 const yearOf = (u) => { const y = new Date().getFullYear(), q = `startDate=${y}-01-01T00:00:00.000Z&endDate=${new Date(new Date().setUTCHours(24, 0, 0, 0)).toISOString()}`; return perRsn(u, (n) => wom(`/players/${enc(n)}/gained?${q}`)); };
+const monthOf = (u) => { const d = new Date(), q = monthRange(d.getUTCFullYear(), d.getUTCMonth()); return perRsn(u, (n) => wom(`/players/${enc(n)}/gained?${q}`)); };
 const bossRows = async (u) => {
-  const [w, y] = await Promise.all([womOf(u), yearOf(u).catch(() => [])]), o = {}, e = (m) => o[m] ??= { m, kc: 0, h: 0, ykc: 0, yh: 0 };
+  const [w, y, mo] = await Promise.all([womOf(u), yearOf(u).catch(() => []), monthOf(u).catch(() => [])]), o = {}, e = (m) => o[m] ??= { m, kc: 0, h: 0, ykc: 0, yh: 0, mkc: 0, mh: 0 };
   for (const { d } of w) for (const [m, b] of Object.entries(d.latestSnapshot?.data.bosses || {})) if (b.kills > 0) { e(m).kc += b.kills; e(m).h += b.ehb; }
-  for (const { d } of y) for (const [m, b] of Object.entries(d.data.bosses)) if (b.kills.gained > 0) { e(m).ykc += b.kills.gained; e(m).yh += Math.max(0, b.ehb.gained); }
+  for (const [l, kc, h] of [[y, "ykc", "yh"], [mo, "mkc", "mh"]]) for (const { d } of l) for (const [m, b] of Object.entries(d.data.bosses)) if (b.kills.gained > 0) { e(m)[kc] += b.kills.gained; e(m)[h] += Math.max(0, b.ehb.gained); }
   return Object.values(o).sort((a, b) => b.h - a.h);
 };
 const mineOf = (u) => drops().then((l) => memberDrops(l, u.displayName));
@@ -469,10 +470,10 @@ function player(n, tab = "overview", ...rest) {
     $("#ext").innerHTML = `<a class="btn ghost" href="https://www.runeprofile.com/${enc(a.rsn)}" target="_blank" rel="noopener">Open on RuneProfile</a>`;
   }, "");
   put("#f1", womOf(u).then((l) => l.length ? num(sum(l, (x) => x.d.ehb || 0)) : "-"));
-  const gainedEhb = (l) => sum(l, (x) => Math.max(0, x.d.data.computed?.ehb?.value.gained || 0)), now = new Date();
+  const gainedEhb = (l) => sum(l, (x) => Math.max(0, x.d.data.computed?.ehb?.value.gained || 0));
   put("#f2", yearOf(u).then((l) => l.length ? num(gainedEhb(l)) : "-"));
   // With one decimal, like the list on the front page
-  put("#f5", perRsn(u, (n) => wom(`/players/${enc(n)}/gained?${monthRange(now.getUTCFullYear(), now.getUTCMonth())}`)).then((l) => l.length ? dec(gainedEhb(l)) : "-"));
+  put("#f5", monthOf(u).then((l) => l.length ? dec(gainedEhb(l)) : "-"));
   put("#f4", mineOf(u).then((l) => num(l.length)));
   // Behind the character: the boss this member hunted most outside the raids
   fill($("#bd"), bossRows(u).then((l) => { const b = l.find((x) => BOSS_ART[x.m] && !RAIDS.test(x.m)) || l.find((x) => BOSS_ART[x.m]); return b ? bossM(b.m, 900, "boss") : ""; }), (v, el) => { el.outerHTML = v; }, "");
@@ -692,8 +693,8 @@ function pBosses(el, u) {
   const st = { by: "h", y: "all" };
   fill(el, bossRows(u), (all) => {
     const draw = () => {
-      const y = st.y === "y", hk = y ? "yh" : "h", kk = y ? "ykc" : "kc", key = st.by === "h" ? hk : kk, B = all.filter((b) => b[key] > 0).sort((a, b) => b[key] - a[key]), mx = B[0]?.[key] || 1;
-      el.innerHTML = `<div class="tools">${seg([["h", "Most EHB"], ["kc", "Most kills"]], st.by, "by", "Sort by")}${seg([["all", "All time"], ["y", new Date().getFullYear()]], st.y, "y", "Period")}<span class="faint">${B.length} bosses, main and alts together</span></div>
+      const [hk, kk] = { all: ["h", "kc"], y: ["yh", "ykc"], m: ["mh", "mkc"] }[st.y], key = st.by === "h" ? hk : kk, B = all.filter((b) => b[key] > 0).sort((a, b) => b[key] - a[key]), mx = B[0]?.[key] || 1;
+      el.innerHTML = `<div class="tools">${seg([["h", "Most EHB"], ["kc", "Most kills"]], st.by, "by", "Sort by")}${seg([["all", "All time"], ["y", new Date().getFullYear()], ["m", "This month"]], st.y, "y", "Period")}<span class="faint">${B.length} bosses, main and alts together</span></div>
       <ol class="bars">${B.map((b) => `<li><span class="b-n">${ico(bossIcon(b.m))}${esc(bossName(b.m))}</span><span class="track"><i style="width:${b[key] / mx * 100}%"></i></span><b>${st.by === "h" ? dec(b[hk]) + " h" : num(b[kk])}</b><span class="b-i faint">${st.by === "h" ? num(b[kk]) + " KC" : dec(b[hk]) + " h"}</span></li>`).join("") || '<li class="empty">No kills in this period.</li>'}</ol>`;
     };
     el.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.by) st.by = b.dataset.by; if (b.dataset.y) st.y = b.dataset.y; draw(); };
