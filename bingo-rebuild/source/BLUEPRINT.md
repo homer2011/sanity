@@ -1,5 +1,7 @@
 # Sanity Bingo — Frontend Reconstruction Blueprint
 
+> **Old:** this describes the first rebuild. Newer parts, such as the draft, the rules and the code words of a Levels board, are not in it. For those, look in `src` and in [docs/DATABASE.md](../../docs/DATABASE.md).
+
 Reconstruction of the lost React frontend for the **Sanity Bingo** OSRS clan bingo tracker.
 Source of truth: the intact Flask backend (`flaskappfolder/flaskApp.py`) + the deployed build at `sanityosrs.com/bingo` + the leftover minified bundle in `../bingo/assets/index-DAU5Ejjs.js`.
 

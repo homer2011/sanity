@@ -8,7 +8,7 @@ Code of the Sanity OSRS clan: the Discord bot, the website and API, the bingo si
 | `flaskappfolder` | The API (`flaskApp.py`), the admin page and the old main website (`index.html`) |
 | `bingo-rebuild/source` | Source of the bingo site (React, Vite) |
 | `bingo-rebuild/dist` | Built bingo site, ready to upload |
-| `website-new` | The main website (HTML, CSS, JavaScript). Its `archive` folder with finished events is not in this repository |
+| `website-new` | The main website (HTML, CSS, JavaScript). Its folders `archive` (finished events) and `wrapped-pics` (photos for Wrapped) are not in this repository |
 | `cloudflare` | The Worker that shows the PB pictures from Cloudflare R2, and the SQL that changed the old links |
 | `docs` | How the [database](docs/DATABASE.md) is put together |
 | `sanity-submissions` | RuneLite plugin, linked from [its own repository](https://github.com/homer2011/sanity-submissions) |
@@ -38,6 +38,6 @@ Keys and passwords are read from two files that must never be committed. Next to
 
 `Discord bot/botsetup.env`: `TEST_MODE` and `TEST_SERVER_ID` (only for a test bot), `live_disc_api`, `test_disc_api`, `db_password`, `mysql_user`, `mysql_pw`, `db_connection_ip`, `r2_endpoint`, `r2_key_id`, `r2_secret_key` (Cloudflare R2, pictures of personal bests), `WOM_API_KEY` (WiseOldMan, optional), `imgur_client_id` (optional)
 
-`flaskappfolder/flask.env`: `flaskuser`, `flaskpassword`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_REDIRECT_URI`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`, `COUNCIL_ROLE_IDS`, `SECRET_KEY`, `WOM_API_KEY` (optional)
+`flaskappfolder/flask.env`: `flaskuser`, `flaskpassword`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_REDIRECT_URI`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`, `COUNCIL_ROLE_IDS`, `SECRET_KEY`, `WOM_API_KEY` (optional), `RUNEPROFILE_API_KEY` (optional), `WOM_GROUP_CODE` (only to make the WiseOldMan competition of a bingo in the Builder)
 
 `sheetupdater.py` also needs the Google service account key file next to it.
