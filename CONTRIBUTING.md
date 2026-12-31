@@ -19,7 +19,9 @@ What the live server runs is in the [README](README.md#requirements). Code that 
 ## Main website
 
 Open `website-new/index.html` in a browser. It shows the live data and can't change anything.
-The browser looks for `archive/event-5.js` and `event-6.js`, which are not in the repository. That is fine: the pages work without, only slower.
+The browser looks for `archive/event-5.js` and `event-6.js`, which are not in the repository. That is fine: the pages work without, only slower. The photos for Wrapped (`wrapped-pics`) are not in it either, and Wrapped works without them.
+
+Did you change a file of the website? Then raise the number after `?v=` in `website-new/index.html`, everywhere it stands. Otherwise browsers keep showing the old file.
 
 ## Bingo site
 
